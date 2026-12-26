@@ -41,7 +41,8 @@ COLUMNS = [
     "file_id", "source", "status", "cause", "bank", "layout_id", "reader", "fields", "pages",
     "accounts", "rows", "breaks", "dropped_amount", "dropped_type", "dropped_date",
     "missing_value_date", "missing_balance", "checked", "dates_from_neighbours",
-    "uncertain_dates", "out_of_order", "overdrawn_unsigned", "seconds", "duplicate_of", "sha256",
+    "uncertain_dates", "out_of_order", "overdrawn_unsigned", "direction_from_balance",
+    "page_gaps", "restarts", "seconds", "duplicate_of", "sha256",
     "account_hashes", "first_date", "last_date", "account_periods", "headings",
 ]  # fmt: skip
 
@@ -105,6 +106,9 @@ def _examine(path: Path, password: str) -> Json:
         "uncertain_dates": facts.uncertain_dates,
         "out_of_order": facts.out_of_order,
         "overdrawn_unsigned": facts.overdrawn_unsigned,
+        "direction_from_balance": facts.direction_from_balance,
+        "page_gaps": facts.page_gaps,
+        "restarts": facts.restarts,
         "reader": reader,
         "fields": "|".join(_fields(facts.headings)),
         "headings": " | ".join(facts.headings),
@@ -118,10 +122,13 @@ def _examine(path: Path, password: str) -> Json:
         ),
     }
     if not txns:
-        statement = facts.headings or _has_dated_amounts(path, password)
+        dated = _has_dated_amounts(path, password)
+        if facts.headings and not _dated_amounts(path, password, pages):
+            # a statement of a period in which nothing happened: no page has a dated amount
+            return result | {"status": UNVERIFIABLE, "cause": "NO_TRANSACTIONS_PRINTED"}
         cause = "HEADING_BUT_NO_ROWS" if facts.headings else "NO_HEADING"
-        status = NO_TABLE if statement else NOT_A_STATEMENT
-        return result | {"status": status, "cause": cause if statement else "NO_DATED_AMOUNTS"}
+        status = NO_TABLE if dated else NOT_A_STATEMENT
+        return result | {"status": status, "cause": cause if dated else "NO_DATED_AMOUNTS"}
     result |= {
         "first_date": min(txn.booking_date for txn in txns).isoformat(),
         "last_date": max(txn.booking_date for txn in txns).isoformat(),
@@ -137,7 +144,8 @@ def judge(result: Json, wrong_figures: list[str] | None) -> tuple[str, str]:
         causes.append("BALANCE_BREAKS")
     if result["dropped_amount"] or result["dropped_type"] or result["dropped_date"]:
         causes.append("DROPPED_ROWS")
-    unchecked = result["rows"] - result["accounts"] - result["checked"]
+    # The first row of an account, and of a further statement in the file, has no row before.
+    unchecked = result["rows"] - result["accounts"] - result["checked"] - result.get("restarts", 0)
     if result["checked"] and unchecked > 0:
         causes.append("SOME_ROWS_WITHOUT_BALANCE")
     causes += [f"PRINTED_{label.upper()}_DIFFERS" for label in wrong_figures or []]
@@ -176,6 +184,11 @@ def _hashed(account_number: str) -> str:
 
 def _has_dated_amounts(path: Path, password: str) -> bool:
     """Whether the first pages have lines with a date and an amount, as a statement does."""
+    return _dated_amounts(path, password, 5) >= 5
+
+
+def _dated_amounts(path: Path, password: str, pages: int) -> int:
+    """How many lines of the first pages have a date and an amount."""
     import pdfplumber
 
     from app.pipeline.parsers.summary import FIGURE
@@ -183,10 +196,10 @@ def _has_dated_amounts(path: Path, password: str) -> bool:
 
     found = 0
     with pdfplumber.open(path, password=password) as pdf:
-        for page in pdf.pages[:5]:
+        for page in pdf.pages[:pages]:
             for line in (page.extract_text() or "").split("\n"):
                 found += bool(re.search(DATE_PATTERN, line) and FIGURE.search(line))
-    return found >= 5
+    return found
 
 
 def _work(connection: Connection, function: Callable[[str, str], Json]) -> None:

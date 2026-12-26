@@ -1,6 +1,7 @@
 """Turn one statement PDF into accounts with normalized, balance-checked transactions."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise, permutations
@@ -16,6 +17,7 @@ from app.pipeline.pdf_inspection import MIN_TEXT_CHARS
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
 PAGE = "page"  # a row's page number, kept beside its columns
+OPENING = "opening"  # a row that only holds the balance brought forward to a page
 NEW_STATEMENT = "new statement"  # a row that only marks where a further statement begins
 Step = tuple[int | None, int, int | None]  # the balance before a row, its amount, its balance
 DECIMALS = re.compile(r"\d\.\d{2}(?!\d)")
@@ -41,6 +43,7 @@ class Draft:
     slack: int = 0  # paise that the amount may be off, as it is printed rounded
     undated: bool = False  # no date is printed; it has the date of the row before
     starts_statement: bool = False  # the first row of a further statement in the same file
+    opening: int | None = None  # the balance brought forward, printed above this row
 
 
 def read_sections(
@@ -51,6 +54,7 @@ def read_sections(
     memory = Memory()
     readers: list[str] = []
     periods: list[tuple[date, date]] = []  # of the statements of the account being read
+    forward: int | None = None  # the balance carried forward at the foot of the page before
     with pdfplumber.open(path, password=password) as pdf:
         for page in pdf.pages:
             result = read_page(page, memory)
@@ -68,6 +72,15 @@ def read_sections(
                 periods = []
             if result.preamble is not None and _starts_statement(result.preamble, periods):
                 sections[-1][1].append({NEW_STATEMENT: "1"})
+            brought = signed_money(result.brought)
+            if sections and None not in (forward, brought) and forward != brought:
+                # The bank's own figures say that this page does not go on from the last one:
+                # pages are missing, or another statement begins.
+                sections[-1][1].append({NEW_STATEMENT: "1"})
+                memory.page_gaps += 1
+            forward = signed_money(result.forward) if result.rows else None
+            if sections and brought is not None and result.rows:
+                sections[-1][1].append({OPENING: result.brought})
             if result.carried and sections and sections[-1][1]:
                 last = sections[-1][1][-1]
                 last["description"] = f"{last.get('description', '')}\n{result.carried}"
@@ -84,11 +97,13 @@ def parse_statement(path: Path, password: str = "") -> ParsedFile:
     sections, memory, readers = read_sections(path, password)
     missing = MissingCounts()
     facts = Facts(readers, memory.heading, memory.characters, memory.text_pages, memory.image_pages)
+    facts.page_gaps = memory.page_gaps
     accounts, mismatches = [], 0
     for preamble, rows in sections:
         memory.summary += _totals_lines(rows)
         profile = read_profile(preamble)
-        txns, wrong = _build_transactions(rows, missing, profile.aggregator, facts)
+        openings = printed_figures(memory.summary).get("opening", []) if len(sections) == 1 else []
+        txns, wrong = _build_transactions(rows, missing, profile.aggregator, facts, openings)
         if txns:
             accounts.append(Account(profile, txns))
             mismatches += wrong
@@ -150,15 +165,26 @@ def _starts_statement(preamble: str, periods: list[tuple[date, date]]) -> bool:
 
 
 def _build_transactions(
-    rows: list[Row], missing: MissingCounts, aggregator: bool = False, facts: Facts | None = None
+    rows: list[Row],
+    missing: MissingCounts,
+    aggregator: bool = False,
+    facts: Facts | None = None,
+    openings: Sequence[int] = (),
 ) -> tuple[list[Txn], int]:
+    """The transactions of an account's rows, and how many do not follow from the row before.
+    `openings` are the opening balances that the statement prints: one of them tells which way
+    the first amount went, where the rows themselves do not say."""
     drafts: list[Draft] = []
     fresh = False
+    opening: int | None = None
     for row in rows:
         if NEW_STATEMENT in row:
             fresh = True
+        elif OPENING in row:
+            opening = signed_money(row[OPENING])
         elif draft := _draft(row, missing, drafts[-1] if drafts else None):
             draft.starts_statement, fresh = fresh, False
+            draft.opening, opening = opening, None
             drafts.append(draft)
     # Amounts are rounded only where the statement prints every one of them that way.
     if len({draft.slack for draft in drafts if draft.amount is not None}) != 1:
@@ -175,6 +201,7 @@ def _build_transactions(
     mismatches = 0
     previous: int | None = None
     steps: list[Step] = []
+    sound = True  # whether the row before followed from the one before it
     for index, draft in enumerate(drafts):
         if draft.is_marker or draft.amount is None:
             previous = draft.balance if draft.balance is not None else previous
@@ -182,6 +209,13 @@ def _build_transactions(
         if draft.starts_statement and draft.direction and previous is not None:
             if draft.balance is None or previous + draft.direction * draft.amount != draft.balance:
                 previous = None  # the statement before ended earlier, or this one is older
+                if facts:
+                    facts.restarts += 1
+        if previous is None:
+            previous = draft.opening  # the balance that the page says was brought forward
+        if previous is None and not txns and not draft.direction and draft.balance is not None:
+            fits = [o for o in openings if abs(draft.balance - o) == draft.amount]
+            previous = fits[0] if fits else None
         amount = _signed_amount(draft, previous)
         if amount is None:
             missing.type += 1
@@ -196,11 +230,21 @@ def _build_transactions(
                 if facts:
                     facts.overdrawn_unsigned += 1
             change = draft.balance - previous
+            # Printed in the other column: the balance shows which way the money went, if
+            # the rows around it add up. Rows printed newest first can look the same.
+            other_way = amount and change == -amount and draft.direction and sound
+            if other_way and _goes_on_either_way(draft.balance, drafts[index + 1 :]):
+                amount = change
+                if facts:
+                    facts.direction_from_balance += 1
             if amount != change and abs(change - amount) <= draft.slack:
                 amount = change  # printed rounded: the balances show the amount to the paisa
             mismatches += amount != change
+            sound = amount == change
             if facts:
                 facts.checked += 1
+        else:
+            sound = True
         steps.append((previous, amount, draft.balance))
         txns.append(_transaction(draft, amount, missing, aggregator))
         previous = draft.balance if draft.balance is not None else _add(previous, amount)
@@ -216,6 +260,14 @@ def _goes_on_from(balance: int, later: list[Draft]) -> bool:
     if after is None or after.balance is None or not after.direction or after.amount is None:
         return False
     return abs(after.balance) == abs(balance + after.direction * after.amount)
+
+
+def _goes_on_either_way(balance: int, later: list[Draft]) -> bool:
+    """Whether the next transaction moves on from this balance by its own amount."""
+    after = next((draft for draft in later if not draft.is_marker and draft.amount), None)
+    if after is None or after.balance is None or after.amount is None:
+        return after is None
+    return abs(after.balance - balance) == after.amount
 
 
 def _printed_out_of_order(steps: list[Step]) -> tuple[int, int]:
@@ -238,15 +290,16 @@ def _printed_out_of_order(steps: list[Step]) -> tuple[int, int]:
 
 def _window(steps: list[Step], start: int) -> int:
     """How many rows from this one on have to be put in another order for the balances to
-    follow; 0 if no order of up to five rows does it."""
-    for size in range(2, 6):
+    follow; 0 if no order of up to five rows does it, nor up to thirty rows backwards."""
+    for size in range(2, 31):
         rows, after = steps[start : start + size], steps[start + size : start + size + 1]
         if len(rows) < size:
             return 0
         unbroken = all(row[0] == above[2] for above, row in pairwise([*rows, *after]))
         if not unbroken or any(row[2] is None for row in [*rows, *after]):
             continue
-        for order in permutations(rows):
+        # Any order of a few rows; of more rows, only the whole day printed newest first.
+        for order in permutations(rows) if size < 6 else [tuple(reversed(rows))]:
             chain = [rows[0][0], *(row[2] for row in order)]
             follows = all(
                 before is not None and before + row[1] == row[2]
@@ -315,7 +368,10 @@ def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Dra
             return None
         booking_date = before.booking_date
     is_marker = bool(NOT_A_TRANSACTION.match(description.replace(SPLIT_WORD, "")))
-    if amount is None and not is_marker:
+    # A row of a drawn table whose amount and balance cells are all there and all empty is a
+    # note of the bank's, such as a change of the interest rate: nothing of it was lost.
+    note = balance is None and all(row.get(name) == "" for name in ("debit", "credit", "balance"))
+    if amount is None and not is_marker and not note:
         missing.amount += 1
     return Draft(
         booking_date,

@@ -67,3 +67,20 @@ One line per change. Numbers are counts of transactions unless stated.
   scripts.export_reports writes our Excel report for every readable file.
 - Check after fixes 9-22: tests 203 pass; Pdf Analytics set unchanged (79.76% of 176,641 cells);
   Account Aggregator set 223,386 rows the same + 86 proven sign differences = 223,472 as before.
+- Fix 23 (Bank of India 28cf490b/038935b4, 39-175 breaks): a line about the account that holds
+  dates and amounts ("Date : ... Balance : ...") was taken for the table's heading; a ruled
+  line is not narration; a balance wrapped to the start of the next line goes back to its row.
+- Fix 24 (Bank of India, one file): balance brought forward differs from the one carried forward
+  on the page before = pages missing; the rows after are checked from the brought-forward figure.
+- Fix 25: an amount printed in the other column goes the way the balance moves, when the rows
+  around it add up (9 rows in the Account Aggregator set: ORCHESTRATOR_ERROR, BALANCE_ARITHMETIC).
+- Fix 26 (ICICI 56f11e9e): up to 30 rows of one day printed newest first are recognised.
+- Fix 27 (Indian Overseas Bank 66598a20, 7+ files with no rows): amounts printed a line below
+  the date belong to that row.
+- Fix 28 (14 files, NO_HEADING): a table printed without any heading is read by its dates and
+  balances; the balance brought forward, or the printed opening balance, gives the first row
+  its direction.
+- Fix 29: a note in a drawn table with empty amount cells, and a line with the date and time of
+  printing, are not rows that were lost. A statement with no transactions is UNVERIFIABLE.
+- Check after fixes 23-29: tests 211 pass; Pdf Analytics set unchanged (79.76% of 176,641);
+  Account Aggregator set 223,377 the same + 86 + 9 proven differences = 223,472 as before.

@@ -12,6 +12,7 @@ from typing import Any
 from app.pipeline.parsers.holder import find_details
 from app.pipeline.parsers.summary import is_summary_line
 from app.pipeline.parsers.values import (
+    DATE_PATTERN,
     MONEY_WORD,
     heading_field,
     is_table_heading,
@@ -33,7 +34,9 @@ FOOTER = re.compile(
 CELL_MARGIN = 2.0  # Account Aggregator statements start each value this far into its cell
 
 
-CARRIED = re.compile(r"\b(brought|carried) forward\b", re.IGNORECASE)
+TIME = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")
+CARRIED = re.compile(r"\b(brought|carried) forward\b|\b([bc])/f\b", re.IGNORECASE)
+NO_HEADING = ["Date", "Description", "Amount", "Balance"]  # of a table printed without one
 CURRENCY = re.compile(r"^([-+]|inr|rs\.?|₹)$", re.IGNORECASE)
 
 
@@ -51,6 +54,8 @@ class PageRows:
     rows: list[Row] = field(default_factory=list)
     carried: str = ""  # the end of the last narration on the page before
     before: list[Row] = field(default_factory=list)  # rows above the heading: the table before
+    brought: str = ""  # the balance printed as brought forward at the top of the page
+    forward: str = ""  # the balance printed as carried forward at its foot
     reader: str = "none"  # which reader found the rows
 
 
@@ -70,6 +75,7 @@ class Memory:
         default_factory=dict
     )
     cut_date: str = ""  # the date of a row whose other half is on the next page
+    page_gaps: int = 0  # pages whose balance brought forward is not the one carried forward
     heading: list[str] = field(default_factory=list)  # the first heading, as printed
     summary: list[str] = field(default_factory=list)  # lines with a printed balance or total
     characters: int = 0
@@ -539,16 +545,22 @@ def _date_count(text: str) -> int:
 def _read_words(lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows:
     heading = _find_heading(lines)
     result = PageRows(preamble=None)
+    result.brought, result.forward = _forwarded(lines, "brought"), _forwarded(lines, "carried")
+    if not heading and not memory.columns and (found := _columns_without_heading(lines)):
+        start, memory.columns = found
+        memory.heading = memory.heading or NO_HEADING
+        result.preamble = "\n".join(map(_text, lines[:start]))
     if heading:
         start, end, columns = heading
         if memory.columns:  # rows of the table before, which goes on above this heading
             rows = _word_rows(lines[:start], memory.columns)
             result.before = [row for row in rows if any(row.get(name) for name in MONEY_FIELDS)]
-        memory.columns = _under_the_amounts(lines[end:], columns, memory)
-        memory.heading = memory.heading or [column.label for column in memory.columns]
         result.preamble = "\n".join(map(_text, lines[:start]))
-        lines = lines[end:]
+        lines = _with_wrapped_balances(lines[end:], columns)
+        memory.columns = _under_the_amounts(lines, columns, memory)
+        memory.heading = memory.heading or [column.label for column in memory.columns]
     if memory.columns:
+        lines = _with_wrapped_balances(lines, memory.columns)
         centred = _centred_rows(lines, memory)
         if centred is not None:
             result.rows, result.reader = centred, "centred"
@@ -558,6 +570,68 @@ def _read_words(lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows:
         result.reader = "words"
         _remember_text_edge(lines, memory)
     return result
+
+
+def _with_wrapped_balances(
+    lines: list[list[dict[str, Any]]], columns: list[Column]
+) -> list[list[dict[str, Any]]]:
+    """A balance too long for its line is printed alone at the start of the next line. Put it
+    back at the end of its row, which has one amount and so no balance."""
+    balance = next((column for column in columns if column.field == "balance"), None)
+    if balance is None:
+        return lines
+    result: list[list[dict[str, Any]]] = []
+    for line in lines:
+        alone = len(line) == 1 and MONEY_WORD.match(line[0]["text"]) and result
+        above = result[-1][1:] if alone and _dated_lines(result[-1:]) else []
+        if sum(1 for word in above if MONEY_WORD.match(word["text"])) == 1:
+            width = line[0]["x1"] - line[0]["x0"]
+            moved = line[0] | {"x0": balance.x1 - width, "x1": balance.x1}
+            result[-1] = [*result[-1], moved | {"top": result[-1][0]["top"]}]
+        else:
+            result.append(line)
+    return result
+
+
+def _columns_without_heading(
+    lines: list[list[dict[str, Any]]],
+) -> tuple[int, list[Column]] | None:
+    """The columns of a table that is printed without a heading, and the line it starts at:
+    every row starts with a date and ends with an amount and then the balance, and the
+    balances end below one another. Which way an amount went, the balances show."""
+    rows = [
+        (line, [word for word in line[1:] if MONEY_WORD.match(word["text"])])
+        for line in lines
+        if parse_date(_text(line))
+    ]
+    full = [(line, money) for line, money in rows if len(money) >= 2]
+    if len(full) < 5 or len(full) < 0.8 * len(rows):
+        return None
+    balances = [money[-1] for _line, money in full]
+    amounts = [word for _line, money in full for word in money[:-1]]
+    edge = max(word["x1"] for word in balances)
+    left = min(word["x0"] for word in balances)
+    if any(edge - word["x1"] > 3 for word in balances) or any(a["x1"] >= left for a in amounts):
+        return None
+    dates = [line[0] for line, _money in full]
+    first = min(word["x0"] for word in amounts)
+    columns = [
+        Column("date", min(w["x0"] for w in dates), max(w["x1"] for w in dates), "Date"),
+        Column("description", max(w["x1"] for w in dates) + 5, first - 5, "Description"),
+        Column("amount", first, max(word["x1"] for word in amounts), "Amount"),
+        Column("balance", left, edge, "Balance"),
+    ]
+    start = next(index for index, line in enumerate(lines) if line is rows[0][0])
+    return max(0, start - 1), columns
+
+
+def _forwarded(lines: list[list[dict[str, Any]]], which: str) -> str:
+    """The balance on the page's "brought forward" or "carried forward" line, if it has one."""
+    for line in lines:
+        found = CARRIED.search(_text(line))
+        if found and (found.group(1) or found.group(2)).lower()[0] == which[0]:
+            return next((w["text"] for w in reversed(line) if MONEY_WORD.match(w["text"])), "")
+    return ""
 
 
 def _under_the_amounts(
@@ -614,10 +688,20 @@ def _find_heading(lines: list[list[dict[str, Any]]]) -> tuple[int, int, list[Col
         if not any(heading_field(word["text"]) for word in lines[start]):
             continue
         for size in (1, 2, 3):
-            columns = _heading_columns(lines[start : start + size])
+            together = lines[start : start + size]
+            if any(_holds_values(line) for line in together):
+                break  # "Date : 01/01/2026   Balance : 500.00" is about the account
+            columns = _heading_columns(together)
             if is_table_heading({column.field for column in columns if column.field}):
                 return start, start + size, columns
     return None
+
+
+def _holds_values(line: list[dict[str, Any]]) -> bool:
+    """Whether a line holds a date or an amount: a heading names columns and holds neither."""
+    return any(
+        MONEY_WORD.match(word["text"]) or re.fullmatch(DATE_PATTERN, word["text"]) for word in line
+    )
 
 
 def _heading_columns(lines: list[list[dict[str, Any]]]) -> list[Column]:
@@ -657,7 +741,8 @@ def _is_narration(line: list[dict[str, Any]], columns: list[Column]) -> bool:
         line[0]["x0"] < money
         and not FOOTER.match(text)
         and not CARRIED.search(text)
-        and not re.fullmatch(r"(value |post )?date", text, re.I)  # the rest of the heading
+        and not re.fullmatch(r"((value|post|txn|tran) )?date( date)*", text, re.I)  # of the heading
+        and re.search(r"[^\W_]", text) is not None  # not a ruled line of dashes or underscores
         and not any(MONEY_WORD.match(word["text"]) and word["x1"] > money for word in line)
     )
 
@@ -773,7 +858,7 @@ def _word_rows(lines: list[list[dict[str, Any]]], columns: list[Column]) -> Iter
             yield current
             current = None
         if current:
-            _continue_row(current, line, columns)
+            _continue_row(current, line, columns, amounts=True)
             last_bottom = line[0]["bottom"]
     if current:
         yield current
@@ -787,6 +872,13 @@ def _word_row(line: list[dict[str, Any]], columns: list[Column]) -> Row | None:
     dates, position = _leading_dates(line, start)
     if not dates or _is_in_narration(dates[0][0], columns):
         return None
+    rest = line[position:]
+    if (
+        rest
+        and TIME.fullmatch(rest[0]["text"])
+        and not any(MONEY_WORD.match(w["text"]) for w in rest)
+    ):
+        return None  # the date and time of printing, with no figure after it
     row: Row = {}
     for word, text in dates:
         name = _nearest(word, [c for c in columns if c.field in ("date", "value_date")])
@@ -857,11 +949,18 @@ def _value_date_size(
     return _date_size(words, index)
 
 
-def _continue_row(row: Row, line: list[dict[str, Any]], columns: list[Column]) -> None:
+def _continue_row(
+    row: Row, line: list[dict[str, Any]], columns: list[Column], amounts: bool = False
+) -> None:
+    """Add a further line to a row. With `amounts`, a row that has no amount yet takes the
+    amounts of this line: some statements print them a line below the date."""
     extra: Row = {}
-    _place_text(extra, line, columns)
+    if amounts and not any(row.get(name) for name in MONEY_FIELDS):
+        _place_words(extra, line, columns)
+    else:
+        _place_text(extra, line, columns)
     for name, text in extra.items():
-        row[name] = f"{row[name]}\n{text}" if row.get(name) else text
+        row[name] = f"{row[name]}\n{text}" if row.get(name) and name not in MONEY_FIELDS else text
 
 
 def _place_text(row: Row, words: list[dict[str, Any]], columns: list[Column]) -> None:

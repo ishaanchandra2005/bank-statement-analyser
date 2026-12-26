@@ -94,6 +94,9 @@ class Facts:
     uncertain_dates: int = 0  # of those, the rows whose neighbours have different dates
     out_of_order: int = 0  # rows whose balances follow only in another order than printed
     overdrawn_unsigned: int = 0  # balances below zero that are printed without a sign
+    direction_from_balance: int = 0  # rows whose balance moves against their column
+    page_gaps: int = 0  # pages that, by the bank's own figures, do not go on from the last
+    restarts: int = 0  # rows that begin a further statement, not checked against the row before
     checked: int = 0  # rows whose balance could be compared with the row before
     wrong_figures: list[str] | None = None  # printed totals that differ; None if none to compare
 

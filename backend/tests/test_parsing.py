@@ -665,6 +665,14 @@ def test_rows_printed_in_another_order_than_they_were_made_are_not_misread() -> 
     assert [txn.description for txn in txns] == ["A", "C", "B", "D"]  # kept as printed
     assert (wrong, facts.out_of_order) == (0, 2)
 
+    # Eight rows of one day printed newest first, between rows in the usual order.
+    balances = [100 + 7 * number for number in range(1, 9)]
+    day = [row(2, f"N{b}", "7.00", f"{b}.00") for b in reversed(balances)]
+    several = [row(1, "A", "100.00", "100.00"), *day, row(3, "Z", "1.00", "157.00")]
+    facts = Facts()
+    _, wrong = _build_transactions(several, MissingCounts(), facts=facts)
+    assert (wrong, facts.out_of_order) == (0, 8)
+
     facts = Facts()  # the same at the end of the statement
     _, wrong = _build_transactions(rows[:3], MissingCounts(), facts=facts)
     assert (wrong, facts.out_of_order) == (0, 2)
@@ -896,3 +904,238 @@ def test_boxes_of_different_heights_around_each_text_are_not_rows(tmp_path: Path
     assert [txn.amount for txn in account.txns] == [1000 * n for n in range(1, 6)]
     assert (parsed.mismatches, parsed.facts.checked) == (0, 4)
     assert "someone" in account.txns[0].description
+
+
+def test_a_line_about_the_account_is_not_the_heading_of_the_table(tmp_path: Path) -> None:
+    """ "Date : ...  Balance : ...  Amount : ..." stands above the real heading."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    places = (40, 110, 290, 400, 490)
+    path = tmp_path / "about.pdf"
+    canvas = Canvas(str(path))
+    canvas.setFontSize(9)
+    canvas.drawString(40, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    canvas.drawString(40, 785, "Date : 05/02/2026   Cleared Balance : 60.00Cr   Lien Amount : 0.00")
+    for x, text in zip(places, ("Date", "Details", "Debit", "Credit", "Balance"), strict=True):
+        canvas.drawString(x, 760, text)
+    balance = 0
+    for number in (1, 2, 3):
+        balance += 10 * number
+        cells = (
+            f"{number:02d}/01/2026",
+            f"UPI/P{number}",
+            "",
+            f"{10 * number}.00",
+            f"{balance}.00Cr",
+        )
+        for x, text in zip(places, cells, strict=True):
+            canvas.drawString(x, 760 - 15 * number, text)
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.amount for txn in account.txns] == [1000, 2000, 3000]
+    assert parsed.facts.headings == ["Date", "Details", "Debit", "Credit", "Balance"]
+
+
+def test_an_amount_printed_in_the_other_column_goes_the_way_the_balance_moves() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, column: str, amount: str, balance: str) -> dict[str, str]:
+        return {
+            "date": f"{day:02d}/01/2026",
+            "description": "X",
+            column: amount,
+            "balance": balance,
+        }
+
+    rows = [
+        row(1, "credit", "100.00", "100.00"),
+        row(2, "credit", "30.00", "70.00"),  # money going out, printed under deposits
+        row(3, "credit", "5.00", "75.00"),
+        row(4, "debit", "20.00", "56.00"),  # a figure that fits neither way is still a break
+    ]
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert [txn.amount for txn in txns] == [10000, -3000, 500, -2000]
+    assert (wrong, facts.direction_from_balance) == (1, 1)
+
+
+def test_a_page_that_does_not_go_on_from_the_one_before_starts_afresh(tmp_path: Path) -> None:
+    """Carried forward 60.00, brought forward 500.00: pages are missing between the two. The
+    rows after the gap are checked from there, and the gap is counted."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    places = (40, 110, 290, 400, 490)
+    path = tmp_path / "gap.pdf"
+    canvas = Canvas(str(path))
+
+    def page(first: int, opening: int, brought: str) -> int:
+        canvas.setFontSize(9)
+        canvas.drawString(40, 800, "SYNTHETIC BANK   Account No: 99000000123")
+        for x, text in zip(places, ("Date", "Details", "Debit", "Credit", "Balance"), strict=True):
+            canvas.drawString(x, 770, text)
+        if brought:
+            canvas.drawString(110, 755, f"BROUGHT FORWARD : {brought}")
+        balance = opening
+        for line, number in enumerate(range(first, first + 3), start=1):
+            balance += 10 * number
+            cells = (
+                f"{number:02d}/01/2026",
+                f"UPI/P{number}",
+                "",
+                f"{10 * number}.00",
+                f"{balance}.00Cr",
+            )
+            for x, text in zip(places, cells, strict=True):
+                canvas.drawString(x, 755 - 15 * line, text)
+        canvas.drawString(110, 680, f"CARRIED FORWARD : {balance}.00Cr")
+        canvas.showPage()
+        return balance
+
+    carried = page(1, 0, "")
+    assert carried == 60
+    page(4, 500, "500.00Cr")
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.balance for txn in account.txns][2:4] == [6000, 54000]
+    assert (parsed.mismatches, parsed.facts.page_gaps) == (0, 1)
+
+
+def test_a_balance_wrapped_to_the_start_of_the_next_line_belongs_to_its_row(tmp_path: Path) -> None:
+    from reportlab.pdfgen.canvas import Canvas
+
+    places = (40, 110, 290, 400, 490)
+    path = tmp_path / "wrapped_balance.pdf"
+    canvas = Canvas(str(path))
+    canvas.setFontSize(9)
+    canvas.drawString(40, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    for x, text in zip(places, ("Date", "Details", "Debit", "Credit", "Balance"), strict=True):
+        canvas.drawString(x, 770, text)
+    balance = 0
+    for number in (1, 2, 3):
+        balance += 10 * number
+        y = 770 - 30 * number
+        cells = (f"{number:02d}/01/2026", f"UPI/P{number}", "", f"{10 * number}.00")
+        for x, text in zip(places, cells, strict=False):
+            canvas.drawString(x, y, text)
+        canvas.drawString(40, y - 10, f"{balance}.00Cr")  # too long for the line above
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [(txn.amount, txn.balance) for txn in account.txns] == [
+        (1000, 1000),
+        (2000, 3000),
+        (3000, 6000),
+    ]
+    assert "Cr" not in "".join(txn.description for txn in account.txns)
+
+
+def test_a_note_in_the_table_and_a_print_stamp_are_not_rows_that_were_lost() -> None:
+    from app.pipeline.parsers.tables import Column, _word_row
+
+    missing = MissingCounts()
+    note = {"date": "01/01/2026", "description": "RATE 3.000 - 3.500", "debit": "", "credit": ""}
+    _build_transactions([note | {"balance": ""}], missing)
+    assert missing.amount == 0
+    _build_transactions([{"date": "01/01/2026", "description": "UPI/P1"}], missing)
+    assert missing.amount == 1  # a row read by position, with no figure found: that is a loss
+
+    columns = [
+        Column("date", 40, 90, "Date"),
+        Column("description", 100, 200, "Details"),
+        Column("balance", 220, 270, "Balance"),
+    ]
+
+    def words(*texts: str) -> list[dict[str, object]]:
+        return [
+            {"text": text, "x0": 40 + 60 * place, "x1": 90 + 60 * place, "top": 10, "bottom": 20}
+            for place, text in enumerate(texts)
+        ]
+
+    assert _word_row(words("01/01/2026", "10:15:30", "SYNTHETIC", "BANK"), columns) is None
+    assert _word_row(words("01/01/2026", "10:15:30", "UPI/P1", "25.00"), columns) is not None
+
+
+def test_amounts_printed_a_line_below_the_date_belong_to_that_row(tmp_path: Path) -> None:
+    from reportlab.pdfgen.canvas import Canvas
+
+    places = (40, 110, 290, 400, 490)
+    path = tmp_path / "amounts_below.pdf"
+    canvas = Canvas(str(path))
+    canvas.setFontSize(9)
+    canvas.drawString(40, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    for x, text in zip(places, ("Date", "Particulars", "Debit", "Credit", "Balance"), strict=True):
+        canvas.drawString(x, 770, text)
+    balance = 0
+    for number in (1, 2, 3):
+        balance += 10 * number
+        y = 770 - 30 * number
+        canvas.drawString(40, y, f"{number:02d}-Jan-26")
+        canvas.drawString(110, y, f"UPI/P{number}")
+        for x, text in zip(places[2:], ("-", f"{10 * number}.00", f"{balance}.00"), strict=True):
+            canvas.drawString(x, y - 5, text)  # the figures stand a little lower
+        canvas.drawString(110, y - 10, "/REF")
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [(txn.amount, txn.balance) for txn in account.txns] == [
+        (1000, 1000),
+        (2000, 3000),
+        (3000, 6000),
+    ]
+    assert parsed.missing.amount == 0
+
+
+def test_a_table_printed_without_a_heading_is_read_by_its_dates_and_balances(
+    tmp_path: Path,
+) -> None:
+    """No column heading anywhere: each row is a date, text, an amount and the balance. The
+    balance brought forward tells which way the first amount went."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    path = tmp_path / "no_heading.pdf"
+    canvas = Canvas(str(path))
+    canvas.setFontSize(9)
+    canvas.drawString(40, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    canvas.drawString(110, 770, "B/F")
+    canvas.drawRightString(520, 770, "100.00Cr")
+    balance = 100
+    for number, change in enumerate((10, -20, 30, -40, 50, 60), start=1):
+        balance += change
+        y = 770 - 25 * number
+        canvas.drawString(40, y, f"{number:02d}-01-2026")
+        canvas.drawString(110, y, f"UPI/P{number}")
+        canvas.drawRightString(400, y, f"{abs(change)}.00")
+        canvas.drawRightString(520, y, f"{balance}.00Cr")
+        canvas.drawString(110, y - 10, "/REF")
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.amount for txn in account.txns] == [1000, -2000, 3000, -4000, 5000, 6000]
+    assert (parsed.mismatches, parsed.missing.type, parsed.facts.checked) == (0, 0, 6)
+    assert account.txns[1].description.startswith("UPI/P2")
+
+
+def test_the_printed_opening_balance_shows_which_way_the_first_amount_went() -> None:
+    def row(day: int, amount: str, balance: str) -> dict[str, str]:
+        return {
+            "date": f"{day:02d}/01/2026",
+            "description": "X",
+            "amount": amount,
+            "balance": balance,
+        }
+
+    rows = [row(1, "30.00", "70.00"), row(2, "5.00", "75.00")]
+    missing = MissingCounts()
+    txns, wrong = _build_transactions(rows, missing, openings=[100_00])
+    assert [txn.amount for txn in txns] == [-3000, 500] and (wrong, missing.type) == (0, 0)
+
+    missing = MissingCounts()  # an opening balance that does not fit says nothing
+    txns, _ = _build_transactions(rows, missing, openings=[1_00])
+    assert [txn.amount for txn in txns] == [500] and missing.type == 1
