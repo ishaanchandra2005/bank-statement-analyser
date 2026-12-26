@@ -1,0 +1,88 @@
+"""What the parsers produce. Money is whole paise; debits are negative."""
+
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+
+@dataclass
+class Txn:
+    booking_date: date
+    value_date: date | None
+    description: str
+    amount: int
+    balance: int | None
+    mode: str = "OTHER"
+    counterparty: str = ""
+    category: str = ""
+    txn_id: str = ""
+    internal: bool = False  # to or from a related entity or another account in this request
+    related: bool = False  # to or from a related entity named by the user
+    matched: bool = True  # False when no category rule applied and a default was used
+    bounced: bool = False  # a returned cheque or payment on a bank's own statement
+    rejoined: str = ""  # the description without the spaces left by wrapped lines
+    search_text: str = ""  # what the category rules read, if it differs from the description
+
+
+@dataclass
+class Profile:
+    bank: str = ""
+    account_number: str = ""
+    account_type: str = ""
+    facility: str = ""
+    name: str = ""
+    address: str = ""
+    dob: str = ""
+    mobile: str = ""
+    email: str = ""
+    pan: str = ""
+    ifsc: str = ""
+    opening_date: str = ""
+    period: tuple[date, date] | None = None
+    aggregator: bool = False  # an Account Aggregator statement, not one from the bank itself
+
+    @property
+    def holder(self) -> str:
+        """CRIF's account type for a bank's own statement."""
+        business = self.account_type in ("CURRENT", "OVERDRAFT", "CASH-CREDIT")
+        return "corporate" if business else "individual"
+
+
+@dataclass
+class MissingCounts:
+    type: int = 0
+    start_date: int = 0
+    value_date: int = 0
+    timestamp: int = 0
+    amount: int = 0
+    balance: int = 0
+
+
+@dataclass
+class Account:
+    profile: Profile
+    txns: list[Txn] = field(default_factory=list)
+    account_id: str = ""
+    files: list[dict[str, Any]] = field(default_factory=list)  # the PDFs it was read from
+
+    @property
+    def _period(self) -> tuple[date, date] | None:
+        """CRIF counts the printed period only on Account Aggregator statements."""
+        return self.profile.period if self.profile.aggregator else None
+
+    @property
+    def start(self) -> date:
+        first = min(txn.booking_date for txn in self.txns)
+        return min(first, self._period[0]) if self._period else first
+
+    @property
+    def end(self) -> date:
+        last = max(txn.booking_date for txn in self.txns)
+        return max(last, self._period[1]) if self._period else last
+
+
+@dataclass
+class ParsedFile:
+    accounts: list[Account]
+    missing: MissingCounts
+    mismatches: int  # rows whose balance does not follow from the row before

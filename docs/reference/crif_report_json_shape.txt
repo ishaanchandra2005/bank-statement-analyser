@@ -1,0 +1,789 @@
+
+### account-balance  request keys: ['id']
+{
+  success: bool
+  data: {
+    subjectId: str
+    dataPeriod: {
+      startDate: str
+      endDate: str
+      daysCount: int
+      fullMonthCount: int
+    }
+    kpi: {
+      countriesCount: int
+      providersCount: int
+      accountsCount: int
+      significantAccountsCount: int
+      balance: {
+        totalBalanceAmount: float
+        averageBalanceAmount: float
+        medianBalanceAmount: float
+        minBalanceAmount: float
+        maxBalanceAmount: float
+      }
+      periodTransactionsCount: {
+        total: int
+        income: int
+        expenses: int
+      }
+      monthlyTransactionsCount: {
+        total: int
+        income: int
+        expenses: int
+      }
+    }
+    connections: [1 x {
+      connectionId: str
+      dataPeriod: {
+        startDate: str
+        endDate: str
+        daysCount: int
+        fullMonthCount: int
+      }
+      kpi: {
+        accountsCount: int
+        significantAccountsCount: int
+        maximumSignificanceIndex: int
+        balance: {
+          totalBalanceAmount: float
+          averageBalanceAmount: float
+          medianBalanceAmount: float
+          minBalanceAmount: float
+          maxBalanceAmount: float
+        }
+        periodTransactionsCount: {
+          total: int
+          income: int
+          expenses: int
+        }
+        monthlyTransactionsCount: {
+          total: int
+          income: int
+          expenses: int
+        }
+      }
+      accounts: [1 x {
+        accountId: str
+        warnings: {
+          withoutTransactions: bool
+        }
+        dataPeriod: {
+          startDate: str
+          endDate: str
+          daysCount: int
+          fullMonthCount: int
+        }
+        kpi: {
+          balance: {
+            totalBalanceAmount: float
+            averageBalanceAmount: float
+            medianBalanceAmount: float
+            minBalanceAmount: float
+            maxBalanceAmount: float
+          }
+          periodTransactionsCount: {
+            total: int
+            income: int
+            expenses: int
+          }
+          monthlyTransactionsCount: {
+            total: int
+            income: int
+            expenses: int
+          }
+          significanceIndex: int
+          newestTransactionDays: int
+          oldestTransactionDays: int
+          overdraft: {
+            flagCreditLimit: bool
+          }
+        }
+      }]
+    }]
+  }
+}
+
+### cash-position  request keys: ['id']
+{
+  success: bool
+  data: {
+    monthlyAnalysis: [5 x {
+      month: str
+      fullMonth: bool
+      incomeAmount: int
+      incomeByCategory: [8 x {
+        code: str
+        amount: int
+        count: int
+      }]
+      expensesAmount: int
+      expensesByCategory: [7 x {
+        code: str
+        amount: int
+        count: int
+      }]
+      savingAmount: int
+      savingRatio: float
+      incomeExpensesRatio: float
+      overdraft: {
+        balanceBelowZeroDays: int
+      }
+      balance: {
+        openingBalanceAmount: float
+        closingBalanceAmount: float
+        averageBalanceAmount: float
+        medianBalanceAmount: float
+        minimumBalanceAmount: float
+        maximumBalanceAmount: float
+      }
+    }]
+    periodAnalysis: {
+      incomeAmount: {
+        total: int
+        average: int
+        median: int
+        minimum: int
+        maximum: int
+        consistency: float
+      }
+      incomeByCategory: [15 x {
+        code: str
+        amount: {
+          total: int
+          average: float
+          median: int
+          stability: int
+        }
+        count: {
+          total: int
+          average: float
+          median: int
+          regularity: float
+        }
+      }]
+      expensesAmount: {
+        total: float
+        average: float
+        median: float
+        minimum: float
+        maximum: float
+        consistency: float
+      }
+      expensesByCategory: [14 x {
+        code: str
+        amount: {
+          total: int
+          average: float
+          median: int
+          stability: float
+        }
+        count: {
+          total: int
+          average: float
+          median: int
+          regularity: int
+        }
+        outlier: {
+          transactionId: str
+          deviation: float
+        }
+      }]
+      savingAmount: {
+        total: float
+        average: float
+        median: float
+      }
+      savingRatio: float
+      incomeExpensesRatio: float
+      monthsWithNegativeSavingCount: int
+    }
+    insights: {
+      recurringIncomes: {
+        data: [6 x {
+          descriptionSource: str
+          monthlyAverageAmount: int
+          matchedTransactions: [18 x str]
+          matchedTransactionsCount: int
+          averageGapDays: int
+          category: str
+          consistency: int
+          longevity: int
+          fluctuationDays: int
+        }]
+        totalAmount: float
+      }
+      recurringExpenses: {
+        data: [18 x {
+          descriptionSource: str
+          monthlyAverageAmount: float
+          matchedTransactions: [4 x str]
+          matchedTransactionsCount: int
+          averageGapDays: int
+          category: str
+          consistency: float
+          longevity: int
+          fluctuationDays: int
+          recurringOwner: {
+            name: str
+            source: str
+          }
+        }]
+        totalAmount: float
+      }
+      bestAccountDirectDebit: {
+        accountId: str
+        day: int
+        amount: float
+      }
+      expensesRunwayMonths: float
+      currentMonth: {
+        month: str
+        income: {
+          expectedAmount: int
+          actualAmount: int
+        }
+        expenses: {
+          expectedAmount: float
+          actualAmount: int
+        }
+        saving: {
+          expectedAmount: float
+          actualAmount: int
+        }
+      }
+      forecast: [3 x {
+        month: str
+        incomeExpectedAmount: int
+        expensesExpectedAmount: float
+        savingExpectedAmount: float
+        balanceExpectedAmount: float
+      }]
+      monthlyAffordableAmount: float
+    }
+  }
+}
+
+### categorywise-transactions  request keys: ['key', 'id']
+{
+  success: bool
+  data: {
+    total: int
+    details: [5 x {
+      id: str
+      description: str
+      date: str
+      amount: str
+      category: str
+      balance: str
+    }]
+  }
+}
+
+### financial-pos  request keys: ['id']
+{
+  success: bool
+  data: {
+    incomeAmount: {
+      total: int
+      average: int
+      median: int
+      minimum: int
+      maximum: int
+      consistency: float
+    }
+    incomeByCategory: [15 x {
+      code: str
+      amount: {
+        total: int
+        average: float
+        median: int
+        stability: int
+      }
+      count: {
+        total: int
+        average: float
+        median: int
+        regularity: float
+      }
+    }]
+    expensesAmount: {
+      total: float
+      average: float
+      median: float
+      minimum: float
+      maximum: float
+      consistency: float
+    }
+    expensesByCategory: [14 x {
+      code: str
+      amount: {
+        total: int
+        average: float
+        median: int
+        stability: float
+      }
+      count: {
+        total: int
+        average: float
+        median: int
+        regularity: int
+      }
+      outlier: {
+        transactionId: str
+        deviation: float
+      }
+    }]
+    savingAmount: {
+      total: float
+      average: float
+      median: float
+    }
+    savingRatio: float
+    incomeExpensesRatio: float
+    monthsWithNegativeSavingCount: int
+  }
+}
+
+### financial-spending  request keys: ['key', 'id']
+{
+  success: bool
+  data: [4 x {
+    id: str
+    status: str
+    bookingDate: str
+    valueDate: str
+    amount: str
+    currency: str
+    description: str
+    category: str
+    balanceAmount: str
+    balanceCurrency: str
+    transactionId: str
+  }]
+}
+
+### financial-transaction  request keys: ['id']
+{
+  success: bool
+  data: {
+    recurringIncomes: {
+      data: [6 x {
+        descriptionSource: str
+        monthlyAverageAmount: int
+        matchedTransactions: [18 x str]
+        matchedTransactionsCount: int
+        averageGapDays: int
+        category: str
+        consistency: int
+        longevity: int
+        fluctuationDays: int
+      }]
+      totalAmount: float
+    }
+    recurringExpenses: {
+      data: [18 x {
+        descriptionSource: str
+        monthlyAverageAmount: float
+        matchedTransactions: [4 x str]
+        matchedTransactionsCount: int
+        averageGapDays: int
+        category: str
+        consistency: float
+        longevity: int
+        fluctuationDays: int
+        recurringOwner: {
+          name: str
+          source: str
+        }
+      }]
+      totalAmount: float
+    }
+    bestAccountDirectDebit: {
+      accountId: str
+      day: int
+      amount: float
+    }
+    expensesRunwayMonths: float
+    currentMonth: {
+      month: str
+      income: {
+        expectedAmount: int
+        actualAmount: int
+      }
+      expenses: {
+        expectedAmount: float
+        actualAmount: int
+      }
+      saving: {
+        expectedAmount: float
+        actualAmount: int
+      }
+    }
+    forecast: [3 x {
+      month: str
+      incomeExpectedAmount: int
+      expensesExpectedAmount: float
+      savingExpectedAmount: float
+      balanceExpectedAmount: float
+    }]
+    monthlyAffordableAmount: float
+  }
+}
+
+### lifestyle-data  request keys: ['id']
+{
+  success: bool
+}
+
+### lookup_consumer_category  request keys: []
+{
+  success: bool
+  data: {
+    RE_11: str
+    RE_12: str
+    RE_13: str
+    RE_14: str
+    RE_10: str
+    RE_19: str
+    LO_08: str
+    RE_15: str
+    LO_04: str
+    RE_16: str
+    LO_05: str
+    RE_17: str
+    LO_06: str
+    RE_18: str
+    LO_07: str
+    HF_10: str
+    HO_03: str
+    HO_02: str
+    HO_01: str
+    HO_00: str
+    HO_04: str
+    RE_00: str
+    RE_01: str
+    RE_02: str
+    RE_03: str
+    TF_00: str
+    TF_01: str
+    TF_02: str
+    TF_03: str
+    RE_08: str
+    TF_04: str
+    RE_09: str
+    TF_05: str
+    RE_04: str
+    RE_05: str
+    RE_06: str
+    RE_07: str
+    IN_07: str
+    IN_06: str
+    IN_09: str
+    IN_08: str
+    IN_10: str
+    IN_12: str
+    IN_11: str
+    IN_14: str
+    IN_13: str
+    IN_16: str
+    IN_15: str
+    II_00: str
+    ZZ_98: str
+    ZZ_99: str
+    ET_02: str
+    ET_01: str
+    ET_00: str
+    RE_22: str
+    LO_00: str
+    RE_23: str
+    LO_01: str
+    RE_24: str
+    LO_02: str
+  }
+}
+
+### lookup_consumer_macrocategory  request keys: []
+{
+  success: bool
+  data: {
+    ZZ: str
+    OO: str
+    II: str
+    LO: str
+    IN: str
+    IO: str
+    HO: str
+    BL: str
+    ET: str
+    TF: str
+    RE: str
+    SH: str
+    FA: str
+    HE: str
+    TR: str
+    HF: str
+    FD: str
+  }
+}
+
+### lookup_score  request keys: []
+{
+  success: bool
+  data: {
+    1001: str
+    1002: str
+    1003: str
+    1004: str
+    1005: str
+    1006: str
+    1007: str
+    1008: str
+    1009: str
+    1010: str
+    1011: str
+    1012: str
+    1013: str
+    1014: str
+    1015: str
+    1016: str
+    1017: str
+    1018: str
+    1019: str
+    1020: str
+    1021: str
+    1022: str
+    1023: str
+    1024: str
+    1025: str
+    1026: str
+    1027: str
+    1028: str
+    1029: str
+    1030: str
+    1031: str
+    1032: str
+    1033: str
+    1034: str
+    1035: str
+    1036: str
+    1037: str
+    1038: str
+    1039: str
+    1040: str
+  }
+}
+
+### risk-data  request keys: ['id']
+{
+  success: bool
+  data: {
+    cash: {
+      deposit: {
+        periodTotalTransactionsAmount: int
+        periodTotalTransactionsCount: int
+        monthlyAverageTransactionsAmount: float
+        monthlyAverageTransactionsCount: int
+        regularity: int
+        incomeRatio: float
+      }
+      withdrawal: {
+        periodTotalTransactionsAmount: int
+        periodTotalTransactionsCount: int
+        monthlyAverageTransactionsAmount: float
+        monthlyAverageTransactionsCount: int
+        regularity: int
+        expensesRatio: float
+        incomeRatio: float
+      }
+    }
+    unsuccessfulDirectDebit: {
+      chargeBack: {
+        periodTotalTransactionsAmount: int
+        periodTotalTransactionsCount: int
+        monthlyAverageTransactionsAmount: float
+        monthlyAverageTransactionsCount: int
+      }
+    }
+  }
+}
+
+### summary  request keys: ['id']
+{
+  success: bool
+  data: {
+    monthlyAnalysis: [5 x {
+      month: str
+      fullMonth: bool
+      incomeAmount: int
+      incomeByCategory: [8 x {
+        code: str
+        amount: int
+        count: int
+      }]
+      expensesAmount: int
+      expensesByCategory: [7 x {
+        code: str
+        amount: int
+        count: int
+      }]
+      savingAmount: int
+      savingRatio: float
+      incomeExpensesRatio: float
+      overdraft: {
+        balanceBelowZeroDays: int
+      }
+      balance: {
+        openingBalanceAmount: float
+        closingBalanceAmount: float
+        averageBalanceAmount: float
+        medianBalanceAmount: float
+        minimumBalanceAmount: float
+        maximumBalanceAmount: float
+      }
+    }]
+    periodAnalysis: {
+      incomeAmount: {
+        total: int
+        average: int
+        median: int
+        minimum: int
+        maximum: int
+        consistency: float
+      }
+      incomeByCategory: [15 x {
+        code: str
+        amount: {
+          total: int
+          average: float
+          median: int
+          stability: int
+        }
+        count: {
+          total: int
+          average: float
+          median: int
+          regularity: float
+        }
+      }]
+      expensesAmount: {
+        total: float
+        average: float
+        median: float
+        minimum: float
+        maximum: float
+        consistency: float
+      }
+      expensesByCategory: [14 x {
+        code: str
+        amount: {
+          total: int
+          average: float
+          median: int
+          stability: float
+        }
+        count: {
+          total: int
+          average: float
+          median: int
+          regularity: int
+        }
+        outlier: {
+          transactionId: str
+          deviation: float
+        }
+      }]
+      savingAmount: {
+        total: float
+        average: float
+        median: float
+      }
+      savingRatio: float
+      incomeExpensesRatio: float
+      monthsWithNegativeSavingCount: int
+    }
+    insights: {
+      recurringIncomes: {
+        data: [6 x {
+          descriptionSource: str
+          monthlyAverageAmount: int
+          matchedTransactions: [18 x str]
+          matchedTransactionsCount: int
+          averageGapDays: int
+          category: str
+          consistency: int
+          longevity: int
+          fluctuationDays: int
+        }]
+        totalAmount: float
+      }
+      recurringExpenses: {
+        data: [18 x {
+          descriptionSource: str
+          monthlyAverageAmount: float
+          matchedTransactions: [4 x str]
+          matchedTransactionsCount: int
+          averageGapDays: int
+          category: str
+          consistency: float
+          longevity: int
+          fluctuationDays: int
+          recurringOwner: {
+            name: str
+            source: str
+          }
+        }]
+        totalAmount: float
+      }
+      bestAccountDirectDebit: {
+        accountId: str
+        day: int
+        amount: float
+      }
+      expensesRunwayMonths: float
+      currentMonth: {
+        month: str
+        income: {
+          expectedAmount: int
+          actualAmount: int
+        }
+        expenses: {
+          expectedAmount: float
+          actualAmount: int
+        }
+        saving: {
+          expectedAmount: float
+          actualAmount: int
+        }
+      }
+      forecast: [3 x {
+        month: str
+        incomeExpectedAmount: int
+        expensesExpectedAmount: float
+        savingExpectedAmount: float
+        balanceExpectedAmount: float
+      }]
+      monthlyAffordableAmount: float
+    }
+    loanDisbursalAmount: int
+  }
+}
+
+### transaction-dates  request keys: ['id']
+{
+  success: bool
+  data: {
+    minDate: str
+    maxDate: str
+  }
+}
+
+### transaction-score  request keys: ['id']
+{
+  success: bool
+  data: {
+    transactionScore: int
+    area: str
+    tranche: int
+  }
+}

@@ -1,0 +1,11 @@
+# Uploaded statements and the local database must never be committed
+backend/data/
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+dist/
+.env
+.DS_Store

@@ -1,0 +1,88 @@
+"""Reading dates, money and column headings out of statement text."""
+
+import re
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+
+DATE_FORMATS = (
+    "%d/%m/%Y %d/%m/%y %d-%m-%Y %d-%m-%y %d.%m.%Y %d.%m.%y %Y-%m-%d "
+    "%d-%b-%Y %d-%b-%y %d/%b/%Y %d-%B-%Y"
+).split() + ["%d %b %Y", "%d %b %y", "%d %B %Y", "%b %d, %Y"]
+DATE_PATTERN = (
+    r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}-\d{2}-\d{2}"
+    r"|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{2,4}|[A-Za-z]{3} \d{1,2}, \d{4}"
+)
+DATE_AT_START = re.compile(rf"\s*({DATE_PATTERN})(?!\d)")
+MONEY_WORD = re.compile(
+    r"^[-+]?(?:₹|rs\.?|inr)?\(?[-+]?\d[\d,]*\.\d{1,2}\)?-?(?:\(?(?:cr|dr)\.?\)?)?$", re.IGNORECASE
+)
+# Large amounts are sometimes printed in scientific notation: 1.28E7 is 1.28 crore.
+MONEY = re.compile(r"\d(?:\.\d+)?E\d{1,2}(?!\d)|\d[\d,]*(?:\.\d{1,2})?")
+
+# Checked in this order: "Value Date" must be tried before "Date", and so on.
+HEADINGS: list[tuple[str, re.Pattern[str]]] = [
+    ("date", re.compile(r"^(transaction|txn) ?(timestamp|date ?& ?time|time)")),
+    ("balance", re.compile(r"\bbalance\b|^bal\b")),
+    ("value_date", re.compile(r"^val(ue)?\.? ?(dt|date)")),
+    ("type", re.compile(r"^(dr ?/ ?cr|cr ?/ ?dr|type|txn type|transaction type)\.?$")),
+    ("amount", re.compile(r"(withdrawal|debit|dr).*(deposit|credit|cr)")),
+    ("debit", re.compile(r"withdrawal|debit|^dr\b|paid out|money out")),
+    ("credit", re.compile(r"deposit|credit|^cr\b|paid in|money in")),
+    (
+        "date",
+        re.compile(
+            r"^((txn|tran|trans|transaction|post|posting|booking)\.? ?)?(posted )?(date|dt)\b"
+        ),
+    ),
+    ("description", re.compile(r"narration|description|particular|remarks|details")),
+    ("ref", re.compile(r"\bref|cheque|chq|utr|instrument|transaction id|tran id")),
+    ("amount", re.compile(r"\bamount\b|\bamt\b")),
+]
+
+
+def heading_field(text: str) -> str | None:
+    clean = re.sub(r"\s+", " ", text).strip().lower()
+    return next((name for name, pattern in HEADINGS if pattern.search(clean)), None)
+
+
+def is_table_heading(fields: set[str]) -> bool:
+    has_amounts = {"debit", "credit"} <= fields or "amount" in fields
+    return bool(fields & {"date", "value_date"}) and "balance" in fields and has_amounts
+
+
+def parse_date(text: str) -> date | None:
+    match = DATE_AT_START.match(re.sub(r"\s+", " ", text))
+    if not match:
+        return None
+    for fmt in DATE_FORMATS:
+        try:
+            parsed = datetime.strptime(match.group(1), fmt).date()
+        except ValueError:
+            continue
+        if 1990 <= parsed.year <= 2100:
+            return parsed
+    return None
+
+
+def parse_money(text: str) -> tuple[int, str | None] | None:
+    """Paise and the Dr/Cr marker, if one is printed. A minus sign or brackets mean Dr."""
+    clean = re.sub(r"\s", "", text)
+    match = MONEY.search(clean)
+    if not match:
+        return None
+    try:
+        paise = int(Decimal(match.group().replace(",", "")) * 100)
+    except InvalidOperation:
+        return None
+    before, after = clean[: match.start()], clean[match.end() :].lower()
+    if "dr" in after or "-" in before or "(" in before and ")" in after or after == "-":
+        return paise, "D"
+    return paise, "C" if "cr" in after else None
+
+
+def signed_money(text: str) -> int | None:
+    """A balance: overdrawn (Dr) balances are negative."""
+    money = parse_money(text)
+    if money is None:
+        return None
+    return -money[0] if money[1] == "D" else money[0]

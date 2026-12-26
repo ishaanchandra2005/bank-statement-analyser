@@ -1,0 +1,1128 @@
+{
+  analytics: {
+    consumer: {
+      base: {
+        subject: {
+          subjectId: str
+          dataPeriod: {
+            startDate: str
+            endDate: str
+            daysCount: int
+            fullMonthCount: int
+          }
+          kpi: {
+            countriesCount: int
+            providersCount: int
+            accountsCount: int
+            significantAccountsCount: int
+            balance: {
+              totalBalanceAmount: float
+              averageBalanceAmount: float
+              medianBalanceAmount: float
+              minBalanceAmount: float
+              maxBalanceAmount: float
+            }
+            periodTransactionsCount: {
+              total: int
+              income: int
+              expenses: int
+            }
+            monthlyTransactionsCount: {
+              total: int
+              income: int
+              expenses: int
+            }
+          }
+          connections: [2 x {
+            connectionId: str
+            dataPeriod: {
+              startDate: str
+              endDate: str
+              daysCount: int
+              fullMonthCount: int
+            }
+            kpi: {
+              accountsCount: int
+              significantAccountsCount: int
+              maximumSignificanceIndex: int
+              balance: {
+                totalBalanceAmount: float
+                averageBalanceAmount: float
+                medianBalanceAmount: float
+                minBalanceAmount: float
+                maxBalanceAmount: float
+              }
+              periodTransactionsCount: {
+                total: int
+                income: int
+                expenses: int
+              }
+              monthlyTransactionsCount: {
+                total: int
+                income: int
+                expenses: int
+              }
+            }
+            accounts: [1 x {
+              accountId: str
+              warnings: {
+                withoutTransactions: bool
+              }
+              dataPeriod: {
+                startDate: str
+                endDate: str
+                daysCount: int
+                fullMonthCount: int
+              }
+              kpi: {
+                balance: {
+                  totalBalanceAmount: float
+                  averageBalanceAmount: float
+                  medianBalanceAmount: float
+                  minBalanceAmount: float
+                  maxBalanceAmount: float
+                }
+                periodTransactionsCount: {
+                  total: int
+                  income: int
+                  expenses: int
+                }
+                monthlyTransactionsCount: {
+                  total: int
+                  income: int
+                  expenses: int
+                }
+                significanceIndex: int
+                newestTransactionDays: int
+                oldestTransactionDays: int
+                overdraft: {
+                  flagCreditLimit: bool
+                }
+              }
+            }]
+          }]
+        }
+      }
+      identity: {
+        verification: str
+        soleTrader: bool
+      }
+      risk: {
+        cash: {
+          deposit: {
+            periodTotalTransactionsAmount: float
+            periodTotalTransactionsCount: int
+            monthlyAverageTransactionsAmount: float
+            monthlyAverageTransactionsCount: int
+            regularity: float
+            incomeRatio: float
+          }
+          withdrawal: {
+            periodTotalTransactionsAmount: float
+            periodTotalTransactionsCount: int
+            monthlyAverageTransactionsAmount: float
+            monthlyAverageTransactionsCount: int
+            regularity: float
+            expensesRatio: float
+            incomeRatio: float
+          }
+        }
+        unsuccessfulDirectDebit: {
+          chargeBack: {
+            periodTotalTransactionsAmount: float
+            periodTotalTransactionsCount: int
+            monthlyAverageTransactionsAmount: float
+            monthlyAverageTransactionsCount: int
+          }
+        }
+      }
+      cashFlow: {
+        monthlyAnalysis: [13 x {
+          month: str
+          fullMonth: bool
+          incomeAmount: float
+          incomeByCategory: [1..7 x {
+            code: str
+            amount: float
+            count: int
+          }]
+          expensesAmount: float
+          expensesByCategory: [3..18 x {
+            code: str
+            amount: float
+            count: int
+          }]
+          savingAmount: float
+          savingRatio: float
+          incomeExpensesRatio: float
+          overdraft: {
+            balanceBelowZeroDays: int
+          }
+          balance: {
+            openingBalanceAmount?: float
+            closingBalanceAmount: float
+            averageBalanceAmount: float
+            medianBalanceAmount: float
+            minimumBalanceAmount: float
+            maximumBalanceAmount: float
+          }
+          selfTransfers: {
+            income: float
+            expenses: float
+          }
+        }]
+        periodAnalysis: {
+          incomeAmount: {
+            total: float
+            average: float
+            median: float
+            minimum: float
+            maximum: float
+            consistency: float
+          }
+          incomeByCategory: [12 x {
+            code: str
+            amount: {
+              total: float
+              average: float
+              median: float
+              stability: float
+            }
+            count: {
+              total: int
+              average: float
+              median: float
+              regularity: float
+            }
+            outlier?: {
+              transactionId: str
+              deviation: float
+            }
+          }]
+          expensesAmount: {
+            total: float
+            average: float
+            median: float
+            minimum: float
+            maximum: float
+            consistency: float
+          }
+          expensesByCategory: [30 x {
+            code: str
+            amount: {
+              total: float
+              average: float
+              median: float
+              stability: float
+            }
+            count: {
+              total: int
+              average: float
+              median: float
+              regularity: float
+            }
+            outlier?: {
+              transactionId: str
+              deviation: float
+            }
+          }]
+          savingAmount: {
+            total: float
+            average: float
+            median: float
+          }
+          savingRatio: float
+          incomeExpensesRatio: float
+          monthsWithNegativeSavingCount: int
+        }
+        insights: {
+          recurringIncomes: {
+            data: [9 x {
+              descriptionSource: str
+              monthlyAverageAmount: float
+              matchedTransactions: [7..430 x str]
+              matchedTransactionsCount: int
+              averageGapDays: int
+              category: str
+              consistency: float
+              longevity: int
+              fluctuationDays: int
+              recurringOwner?: {
+                name: str
+                source: str
+              }
+            }]
+            totalAmount: float
+          }
+          recurringExpenses: {
+            data: [32 x {
+              descriptionSource: str
+              monthlyAverageAmount: float
+              matchedTransactions: [3..399 x str]
+              matchedTransactionsCount: int
+              averageGapDays: int
+              category: str
+              consistency: float
+              longevity: int
+              fluctuationDays: int
+              recurringOwner?: {
+                name: str
+                source: str
+              }
+            }]
+            totalAmount: float
+          }
+          bestAccountDirectDebit: {
+            accountId: str
+            day: int
+            amount: float
+          }
+          expensesRunwayMonths: float
+          currentMonth: {
+            month: str
+            income: {
+              expectedAmount: float
+              actualAmount: float
+            }
+            expenses: {
+              expectedAmount: float
+              actualAmount: float
+            }
+            saving: {
+              expectedAmount: float
+              actualAmount: float
+            }
+          }
+          forecast: [3 x {
+            month: str
+            incomeExpectedAmount: float
+            expensesExpectedAmount: float
+            savingExpectedAmount: float
+            balanceExpectedAmount: float
+          }]
+          monthlyAffordableAmount: float
+        }
+      }
+      score: {
+        transactionScore: int
+        area: str
+        tranche: int
+      }
+      statisticalAnalysis: {
+        aggregateAnalysis: [1 x {
+          kpi: {
+            periodAnalysis: {
+              balance: {
+                averageBalanceAmount3M: int
+                averageBalanceAmount6M: int
+                averageBalanceAmount12M: int
+                averageBalanceAmount12M_Custom: int
+              }
+              customBalance: {
+                averageBalanceAmountCustom3M: int
+                averageBalanceAmountCustom6M: int
+                averageBalanceAmountCustom12M: int
+              }
+              credit: {
+                averageCreditAmount3M: int
+                averageCreditAmount6M: int
+                averageCreditAmount12M: int
+              }
+              inwardReturnCount: int
+              outwardReturnCount: int
+              inwardReturnAmount: float
+              outwardReturnAmount: float
+              topBuyer: [9 x {
+                counterparty: str
+                count: int
+                amount: float
+              }]
+              topSupplier: [5 x {
+                counterparty: str
+                count: int
+                amount: float
+              }]
+              emiTransactionsList: [1 x {
+              }]
+              probableBounceTransactionList: [1 x {
+              }]
+            }
+            monthlyAnalysis: [13 x {
+              month: str
+              fullMonth: bool
+              balances: {
+                averageDailyBalance: float
+                averageBankBalanceWoLoan: int
+                averageBalanceCustom: [1 x {
+                  5: int
+                  10: int
+                  15: int
+                  20: int
+                  25: int
+                  30: int
+                }]
+                eodBalances: {
+                  minimum: int
+                  maximum: int
+                  negativeCount: int
+                  monthlyAverageNegative: int
+                }
+              }
+              upiCredits: [1..28 x {
+                day: int
+                count: int
+                amount: float
+              }]
+              dailyBalances: [6..31 x {
+                day: int
+                balance: float
+              }]
+              analysisData: [1 x {
+                creditTransactions: {
+                  totalCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  netCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  creditInternalTransfer: {
+                    count: int
+                    amount: float
+                  }
+                  tradeCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  nonTradeCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  interestReceivedTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  incomeTransactions: {
+                    count: int
+                    amount: float
+                    salaryAmount: float
+                    otherIncomeAmount: float
+                  }
+                }
+                debitTransactions: {
+                  totalDebitTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  netDebitTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  debitInternalTransfer: {
+                    count: int
+                    amount: float
+                  }
+                  tradeDebitTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  nonTradeDebitTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  interestPaid: {
+                    count: int
+                    amount: float
+                  }
+                  expenseTransaction: {
+                    count: int
+                    amount: float
+                    averageBankExpense: float
+                  }
+                }
+                chequeTransactions: {
+                  chequeReturnCharges: {
+                    count: int
+                    amount: float
+                  }
+                  chequeBounceInward: {
+                    count: float
+                    amount: float
+                  }
+                  chequeBounceOutward: {
+                    count: float
+                    amount: float
+                  }
+                  technicalChequeBounce: {
+                    count: float
+                    amount: float
+                  }
+                  nonTechnicalChequeBounce: {
+                    count: float
+                    amount: float
+                  }
+                  chequeIssue: {
+                    count: int
+                    amount: float
+                  }
+                  chequeDeposit: {
+                    count: int
+                    amount: float
+                  }
+                }
+                upiTransactions: {
+                  inwardUPITransactions: {
+                    count: int
+                    amount: float
+                  }
+                  outwardUPITransactions: {
+                    count: int
+                    amount: float
+                  }
+                  UPISettlement: {
+                    count: int
+                    amount: float
+                    uniqueDays: int
+                  }
+                }
+                marketingTransactions: {
+                  liquor: {
+                    count: int
+                    amount: float
+                  }
+                  onlineGaming: {
+                    count: int
+                    amount: float
+                  }
+                  investment: {
+                    count: int
+                    amount: float
+                    income: {
+                      count: int
+                      amount: float
+                    }
+                  }
+                }
+                cashTransactions: {
+                  cashWithdrawals: {
+                    totalCashWithdrawals: {
+                      count: int
+                      amount: float
+                    }
+                    atmCashWithdrawals: {
+                      count: int
+                      amount: float
+                    }
+                    atmWithdrawalAbove2000: {
+                      count: int
+                      amount: float
+                    }
+                  }
+                  cashDeposits: {
+                    totalCashDeposits: {
+                      count: int
+                      amount: float
+                    }
+                    depositRange9to10L: {
+                      count: int
+                      amount: float
+                    }
+                    depositRange40to50K: {
+                      count: int
+                      amount: float
+                    }
+                    percentageOfTotalCredit: float
+                  }
+                }
+                paymentBounceTransactions: {
+                  inwardPaymentBounceCharges: {
+                    count: int
+                    amount: float
+                  }
+                  outwardPaymentBounceCharges: {
+                    count: int
+                    amount: float
+                  }
+                  paymentBounceCharges: {
+                    count: int
+                    amount: float
+                  }
+                  emiBounce: {
+                    count: int
+                    amount: float
+                  }
+                }
+                paymentTransactions: {
+                  ecsNachTransaction: {
+                    count: int
+                    amount: float
+                  }
+                  achPayment: {
+                    count: int
+                    amount: float
+                  }
+                  standingInstructionsPayment: {
+                    count: int
+                    amount: float
+                  }
+                }
+                chargesTransactions: {
+                  penalCharges: {
+                    count: int
+                    amount: float
+                  }
+                  bankCharges: {
+                    count: int
+                    amount: float
+                  }
+                  minimumBalanceCharges: {
+                    count: int
+                    amount: float
+                  }
+                }
+                customerAndSystemTransactions: {
+                  systemInitiatedTransaction: {
+                    count: int
+                    amount: float
+                  }
+                  customerInitiatedTransaction: {
+                    count: int
+                    amount: float
+                  }
+                }
+                reversalTransactions: {
+                  count: int
+                  amount: float
+                }
+                emiTransactions: {
+                  count: int
+                  amount: float
+                }
+                loanDisbursalTransactions: {
+                  count: int
+                  amount: float
+                }
+                cardSettlementTransactions: {
+                  count: int
+                  amount: float
+                }
+                overdraftTransactions: {
+                  averageUtilization: {
+                    amount: float
+                  }
+                  sanctionLimit: {
+                    amount: float
+                  }
+                  averageUtilizationPercentage: {
+                    count: float
+                  }
+                  peakUtilisationLimit: {
+                    amount: float
+                  }
+                  peakODCCUsage: {
+                    amount: float
+                  }
+                  overdrawnDays: {
+                    count: float
+                  }
+                  interestDelayedDays: float
+                }
+              }]
+              funds: [1 x {
+                fundsRemittance: {
+                  totalAmount: float
+                  transactions: [10 x {
+                    id: str
+                    bookingDate: str
+                    description: str
+                    amount: float
+                  }]
+                }
+                fundsReceived: {
+                  totalAmount: float
+                  transactions: [7..10 x {
+                    id: str
+                    bookingDate: str
+                    description: str
+                    amount: float
+                  }]
+                }
+              }]
+              topBuyer: [2..9 x {
+                counterparty: str
+                count: int
+                amount: float
+              }]
+              topSupplier: [1..2 x {
+                count: int
+                amount: float
+                counterparty?: str
+              }]
+            }]
+          }
+        }]
+        accountAnalysis: [2 x {
+          accountId: str
+          kpi: {
+            periodAnalysis: {
+              balance: {
+                averageBalanceAmount3M: int
+                averageBalanceAmount6M: int
+                averageBalanceAmount12M: int
+                averageBalanceAmount12M_Custom: int
+              }
+              customBalance: {
+                averageBalanceAmountCustom3M: int
+                averageBalanceAmountCustom6M: int
+                averageBalanceAmountCustom12M: int
+              }
+              credit: {
+                averageCreditAmount3M: int
+                averageCreditAmount6M: int
+                averageCreditAmount12M: int
+              }
+              inwardReturnCount: int
+              outwardReturnCount: int
+              inwardReturnAmount: float
+              outwardReturnAmount: float
+              topBuyer: [1..9 x {
+                counterparty?: str
+                count?: int
+                amount?: float
+              }]
+              topSupplier: [1..5 x {
+                counterparty?: str
+                count?: int
+                amount?: float
+              }]
+              emiTransactionsList: [1 x {
+              }]
+              probableBounceTransactionList: [1 x {
+              }]
+            }
+            monthlyAnalysis: [7..13 x {
+              month: str
+              fullMonth: bool
+              balances: {
+                averageDailyBalance: float
+                averageBankBalanceWoLoan: int
+                averageBalanceCustom: [1 x {
+                  5: int
+                  10: int
+                  15: int
+                  20: int
+                  25: int
+                  30: int
+                }]
+                eodBalances: {
+                  minimum: int
+                  maximum: int
+                  negativeCount: int
+                  monthlyAverageNegative: int
+                }
+              }
+              dailyBalances: [6..31 x {
+                day: int
+                balance: float
+              }]
+              analysisData: [1 x {
+                creditTransactions: {
+                  totalCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  netCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  creditInternalTransfer: {
+                    count: int
+                    amount: float
+                  }
+                  tradeCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  nonTradeCreditTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  interestReceivedTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  incomeTransactions: {
+                    count: int
+                    amount: float
+                    salaryAmount: float
+                    otherIncomeAmount: float
+                  }
+                }
+                debitTransactions: {
+                  totalDebitTransactions: {
+                    count: float|int
+                    amount: float
+                  }
+                  netDebitTransactions: {
+                    count: float|int
+                    amount: float
+                  }
+                  debitInternalTransfer: {
+                    count: int
+                    amount: float
+                  }
+                  tradeDebitTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  nonTradeDebitTransactions: {
+                    count: int
+                    amount: float
+                  }
+                  interestPaid: {
+                    count: int
+                    amount: float
+                  }
+                  expenseTransaction: {
+                    count: int
+                    amount: float
+                    averageBankExpense: float
+                  }
+                }
+                chequeTransactions: {
+                  chequeReturnCharges: {
+                    count: int
+                    amount: float
+                  }
+                  chequeBounceInward: {
+                    count: float
+                    amount: float
+                  }
+                  chequeBounceOutward: {
+                    count: float
+                    amount: float
+                  }
+                  technicalChequeBounce: {
+                    count: float
+                    amount: float
+                  }
+                  nonTechnicalChequeBounce: {
+                    count: float
+                    amount: float
+                  }
+                  chequeIssue: {
+                    count: int
+                    amount: float
+                  }
+                  chequeDeposit: {
+                    count: int
+                    amount: float
+                  }
+                }
+                upiTransactions: {
+                  inwardUPITransactions: {
+                    count: int
+                    amount: float
+                  }
+                  outwardUPITransactions: {
+                    count: int
+                    amount: float
+                  }
+                  UPISettlement: {
+                    count: int
+                    amount: float
+                    uniqueDays: int
+                  }
+                }
+                marketingTransactions: {
+                  liquor: {
+                    count: int
+                    amount: float
+                  }
+                  onlineGaming: {
+                    count: int
+                    amount: float
+                  }
+                  investment: {
+                    count: int
+                    amount: float
+                    income: {
+                      count: int
+                      amount: float
+                    }
+                  }
+                }
+                cashTransactions: {
+                  cashWithdrawals: {
+                    totalCashWithdrawals: {
+                      count: int
+                      amount: float
+                    }
+                    atmCashWithdrawals: {
+                      count: int
+                      amount: float
+                    }
+                    atmWithdrawalAbove2000: {
+                      count: float|int
+                      amount: float
+                    }
+                  }
+                  cashDeposits: {
+                    totalCashDeposits: {
+                      count: int
+                      amount: float
+                    }
+                    depositRange9to10L: {
+                      count: int
+                      amount: float
+                    }
+                    depositRange40to50K: {
+                      count: int
+                      amount: float
+                    }
+                    percentageOfTotalCredit: float
+                  }
+                }
+                paymentBounceTransactions: {
+                  inwardPaymentBounceCharges: {
+                    count: int
+                    amount: float
+                  }
+                  outwardPaymentBounceCharges: {
+                    count: int
+                    amount: float
+                  }
+                  paymentBounceCharges: {
+                    count: int
+                    amount: float
+                  }
+                  emiBounce: {
+                    count: int
+                    amount: float
+                  }
+                }
+                paymentTransactions: {
+                  ecsNachTransaction: {
+                    count: int
+                    amount: float
+                  }
+                  achPayment: {
+                    count: int
+                    amount: float
+                  }
+                  standingInstructionsPayment: {
+                    count: int
+                    amount: float
+                  }
+                }
+                chargesTransactions: {
+                  penalCharges: {
+                    count: int
+                    amount: float
+                  }
+                  bankCharges: {
+                    count: int
+                    amount: float
+                  }
+                  minimumBalanceCharges: {
+                    count: int
+                    amount: float
+                  }
+                }
+                customerAndSystemTransactions: {
+                  systemInitiatedTransaction: {
+                    count: int
+                    amount: float
+                  }
+                  customerInitiatedTransaction: {
+                    count: int
+                    amount: float
+                  }
+                }
+                reversalTransactions: {
+                  count: int
+                  amount: float
+                }
+                emiTransactions: {
+                  count: int
+                  amount: float
+                }
+                loanDisbursalTransactions: {
+                  count: int
+                  amount: float
+                }
+                cardSettlementTransactions: {
+                  count: int
+                  amount: float
+                }
+                overdraftTransactions: {
+                  averageUtilization: {
+                    amount: float
+                  }
+                  sanctionLimit: {
+                    amount: float
+                  }
+                  averageUtilizationPercentage: {
+                    count: float
+                  }
+                  peakUtilisationLimit: {
+                    amount: float
+                  }
+                  peakODCCUsage: {
+                    amount: float
+                  }
+                  overdrawnDays: {
+                    count: float
+                  }
+                  interestDelayedDays: float
+                }
+              }]
+              funds: [1 x {
+                fundsRemittance: {
+                  totalAmount: float|int
+                  transactions?: [10 x {
+                    id: str
+                    bookingDate: str
+                    description: str
+                    amount: float
+                  }]
+                }
+                fundsReceived: {
+                  totalAmount: float
+                  transactions: [1..10 x {
+                    id: str
+                    bookingDate: str
+                    description: str
+                    amount: float
+                  }]
+                }
+              }]
+              topBuyer: [1..9 x {
+                count: int
+                amount: float
+                counterparty?: str
+              }]
+              topSupplier: [1..2 x {
+                count: int
+                amount: float
+                counterparty?: str
+              }]
+              chequeTransactionsList: [1 x {
+              }]
+              excludedFromNetCreditDebitTransactionsList: [1 x {
+                transactions?: [1..6 x {
+                  id: str
+                  bookingDate: str
+                  description: str
+                  category?: str
+                  amount: float
+                }]
+              }]
+              internalTransferTransactionsList: [1 x {
+                transactions?: [1..2 x {
+                  id: str
+                  bookingDate: str
+                  description: str
+                  category: str
+                  amount: float
+                }]
+              }]
+              achTransactionsList: [1 x {
+              }]
+              standingInstructionsTransactionsList: [1 x {
+              }]
+              paymentBounceTransactionsList: [1 x {
+              }]
+              emiBounceTransactionsList: [1 x {
+              }]
+              ecsNachTransactionsList: [1 x {
+              }]
+              upiTransactionsList: [1 x {
+                transactions?: [11..434 x {
+                  id: str
+                  bookingDate: str
+                  description: str
+                  category: str
+                  amount: float
+                }]
+              }]
+              emiTransactionsList: [1 x {
+              }]
+              upiCredits?: [1..28 x {
+                day: int
+                count: int
+                amount: float
+              }]
+            }]
+          }
+        }]
+      }
+      fraudIndicators: [2 x {
+        accountId: str
+        fraud: [34 x {
+          fraudId: str
+          fraudCategory: str
+          identified: str
+          fraudType: str
+          fraudDesc: str
+          fraudDetails?: [4..6 x str]
+        }]
+      }]
+      customerProfile: [2 x {
+        accountId: str
+        bank: str
+        address: str
+        dob: str
+        accountType: str
+        name: str
+        mobile: str
+        accountOpeningDate: str
+        pan: str
+        ifsc: str
+        email: str
+      }]
+    }
+  }
+  categorizedTransactions: [2 x {
+    accountId: str
+    transactions: [7..3743 x {
+      transactionId: str
+      status: str
+      bookingDate: str
+      valueDate: str
+      amount: float
+      currency: str
+      description: str
+      category: str
+      debtorName: str
+      creditorName: str
+      balance: {
+        amount: float
+        currency: str
+      }
+      additionalInformation: str
+    }]
+  }]
+}
+
+=== code-like values (fields with <= 40 distinct values, all code-shaped) ===
+$.analytics.consumer.identity.verification = ['none']
+$.analytics.consumer.cashFlow.monthlyAnalysis[].incomeByCategory[].code = ['BL_00', 'II_03', 'LO_05', 'RE_07', 'RE_11', 'RE_15', 'RE_17', 'RE_23', 'SH_00', 'TF_01', 'TF_05', 'ZZ_98']
+$.analytics.consumer.cashFlow.monthlyAnalysis[].expensesByCategory[].code = ['BL_00', 'BL_01', 'BL_02', 'ET_01', 'FA_01', 'FA_03', 'FA_05', 'FD_00', 'FD_01', 'FD_02', 'FD_03', 'FD_04', 'HE_01', 'HE_02', 'HF_07', 'HO_01', 'OO_01', 'OO_03', 'OO_04', 'OO_06', 'OO_07', 'OO_08', 'SH_00', 'SH_01', 'SH_02', 'SH_03', 'TF_01', 'TF_02', 'TR_07', 'ZZ_99']
+$.analytics.consumer.cashFlow.periodAnalysis.incomeByCategory[].code = ['BL_00', 'II_03', 'LO_05', 'RE_07', 'RE_11', 'RE_15', 'RE_17', 'RE_23', 'SH_00', 'TF_01', 'TF_05', 'ZZ_98']
+$.analytics.consumer.cashFlow.periodAnalysis.expensesByCategory[].code = ['BL_00', 'BL_01', 'BL_02', 'ET_01', 'FA_01', 'FA_03', 'FA_05', 'FD_00', 'FD_01', 'FD_02', 'FD_03', 'FD_04', 'HE_01', 'HE_02', 'HF_07', 'HO_01', 'OO_01', 'OO_03', 'OO_04', 'OO_06', 'OO_07', 'OO_08', 'SH_00', 'SH_01', 'SH_02', 'SH_03', 'TF_01', 'TF_02', 'TR_07', 'ZZ_99']
+$.analytics.consumer.cashFlow.insights.recurringIncomes.data[].category = ['RE_07', 'RE_15', 'RE_17', 'RE_23']
+$.analytics.consumer.cashFlow.insights.recurringExpenses.data[].category = ['BL_00', 'BL_02', 'HF_07', 'OO_01', 'OO_03', 'OO_06', 'SH_00', 'SH_01', 'SH_03', 'ZZ_99']
+$.analytics.consumer.score.area = ['Medium']
+$.analytics.consumer.statisticalAnalysis.accountAnalysis[].kpi.monthlyAnalysis[].excludedFromNetCreditDebitTransactionsList[].transactions[].category = ['Interest_transactions', 'Internal_Transfer_transactions', 'Reversals_transactions', 'loan_disbursals_transactions']
+$.analytics.consumer.statisticalAnalysis.accountAnalysis[].kpi.monthlyAnalysis[].internalTransferTransactionsList[].transactions[].category = ['InternalDebit']
+$.analytics.consumer.statisticalAnalysis.accountAnalysis[].kpi.monthlyAnalysis[].upiTransactionsList[].transactions[].category = ['inwardUPITransactions', 'outwardUPITransactions']
+$.analytics.consumer.fraudIndicators[].fraud[].fraudId = ['FA_01', 'FA_02', 'FA_03', 'FA_04', 'FA_05', 'FA_06', 'FA_07', 'FA_08', 'FA_09', 'FA_10', 'FA_11', 'FA_12', 'FA_13', 'FA_14', 'FA_15', 'FA_16', 'FA_17', 'FA_18', 'FA_19', 'FA_20', 'FA_21', 'FA_22', 'FA_23', 'FA_24', 'FA_25', 'FA_26', 'FA_27', 'FA_28', 'FA_29', 'FA_30', 'FA_31', 'FA_32', 'FA_33', 'FA_34']
+$.analytics.consumer.fraudIndicators[].fraud[].fraudCategory = ['accounting', 'behavioural', 'transactional']
+$.analytics.consumer.fraudIndicators[].fraud[].identified = ['No', 'Yes']
+$.analytics.consumer.customerProfile[].accountType = ['REGULAR-SAVINGS-NO_FACILITY_GRANTED']
+$.categorizedTransactions[].transactions[].status = ['booked']
+$.categorizedTransactions[].transactions[].currency = ['INR']
+$.categorizedTransactions[].transactions[].category = ['BL_00', 'BL_01', 'BL_02', 'ET_01', 'FA_01', 'FA_03', 'FA_05', 'FD_00', 'FD_01', 'FD_02', 'FD_03', 'FD_04', 'HE_01', 'HE_02', 'HF_07', 'HO_01', 'II_03', 'LO_05', 'OO_01', 'OO_03', 'OO_04', 'OO_06', 'OO_07', 'OO_08', 'PB_00', 'RE_07', 'RE_11', 'RE_15', 'RE_17', 'RE_23', 'SH_00', 'SH_01', 'SH_02', 'SH_03', 'TF_01', 'TF_02', 'TF_05', 'TR_07', 'ZZ_98', 'ZZ_99']
+$.categorizedTransactions[].transactions[].balance.currency = ['INR']

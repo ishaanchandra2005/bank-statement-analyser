@@ -1,0 +1,530 @@
+# Rules are tried from top to bottom; the first match wins. Patterns are
+# case-insensitive regular expressions matched against the description.
+# direction: "credit", "debit" or "any". Codes, names and meanings are in
+# category_codes.json, copied from CRIF's "Category Code Mapping".
+default_credit = "ZZ_98"
+default_debit = "ZZ_99"
+
+# When no rule matches, CRIF files transfers by payment mode. These still count
+# as "could not be categorized" in the warning on the report.
+[credit_by_mode]
+UPI = "RE_17"
+NEFT = "RE_17"
+IMPS = "RE_17"
+RTGS = "RE_17"
+
+[debit_by_mode]
+UPI = "OO_03"
+NEFT = "OO_06"
+IMPS = "OO_06"
+RTGS = "OO_06"
+
+[[rules]]
+code = "CB_03"
+direction = "any"
+pattern = '\b(chq|cheque|clg)\b.*\b(insufficient|funds insuff)'
+
+[[rules]]
+code = "CB_04"
+direction = "any"
+pattern = '\b(o/?w|outward) (chq|cheque|clg)\b.*\b(insufficient|funds insuff)'
+
+[[rules]]
+code = "CB_01"
+direction = "any"
+pattern = '\b(i/?w|inward) (chq|cheque|clg)\b.*\b(ret|rtn|return(ed)?|bounced?)\b'
+
+[[rules]]
+code = "CB_02"
+direction = "any"
+pattern = '\b(o/?w|outward) (chq|cheque|clg)\b.*\b(ret|rtn|return(ed)?|bounced?)\b'
+
+[[rules]]
+code = "TF_01"
+direction = "debit"
+pattern = '\b(charges?|chgs?|chrg|ecs mandate|annual fee|amc|gst|sms alert|instaalertchg|min(imum)? bal|penal|consolidated chg)\b'
+
+[[rules]]
+code = "CB_00"
+direction = "any"
+pattern = '\b(chq|cheque)\b.*\b(ret|rtn|return(ed)?|bounced?|dishonou?red)\b'
+
+[[rules]]
+code = "PB_01"
+direction = "any"
+pattern = '\bemi\b.*\b(ret|rtn|return(ed)?|bounced?|dishonou?red)\b'
+
+[[rules]]
+code = "PB_02"
+direction = "credit"
+pattern = '\b(ach|nach|ecs)\b.*\b(ret|rtn|return(ed)?|bounced?|dishonou?red)\b'
+
+[[rules]]
+code = "PB_00"
+direction = "debit"
+pattern = '\b(ach|nach|ecs)\b.*\b(ret|rtn|return(ed)?|bounced?|dishonou?red)\b'
+
+[[rules]]
+code = "RE_23"
+direction = "credit"
+pattern = '\b(reversal|reversed|rev|rvsl|returned|rtn|return)\b'
+
+[[rules]]
+code = "OO_04"
+direction = "debit"
+pattern = '\b(reversal|reversed|rev|rvsl)\b'
+
+[[rules]]
+code = "RE_25"
+direction = "credit"
+pattern = '\b(cash ?back|cash rebate)\b'
+
+[[rules]]
+code = "RE_20"
+direction = "credit"
+pattern = '\b(reimbursement|per diem|travel claim)\b'
+
+[[rules]]
+code = "RE_18"
+direction = "credit"
+pattern = '\brefund\b'
+
+[[rules]]
+code = "RE_19"
+direction = "credit"
+pattern = '\b(severance|gratuity)\b'
+
+[[rules]]
+code = "RE_05"
+direction = "credit"
+pattern = '\b(salary|sal|payroll|wages|stipend)\b'
+
+[[rules]]
+code = "OO_07"
+direction = "debit"
+pattern = '\b(salary|payroll|wages|staff payment)\b'
+
+[[rules]]
+code = "RE_04"
+direction = "credit"
+pattern = '\bpension\b'
+
+[[rules]]
+code = "RE_09"
+direction = "credit"
+pattern = '\b(scholarship|fellowship)\b'
+
+[[rules]]
+code = "RE_10"
+direction = "credit"
+pattern = '\b(dbt|pm ?kisan|subsidy|rythu ?(bandhu|bharosa)|nrega|mgnrega|social welfare)\b'
+
+[[rules]]
+code = "II_03"
+direction = "credit"
+pattern = '\b(int\.? ?(pd|paid|cr|credit)|interest|dividend|div)\b'
+
+[[rules]]
+code = "RE_15"
+direction = "credit"
+pattern = '\b(cash dep(osit)?|by cash|cdm|cardless deposit|bna)\b'
+
+[[rules]]
+code = "RE_06"
+direction = "credit"
+pattern = '\b(insurance|insurance claim|claim settlement|life insurance)\b'
+
+[[rules]]
+code = "LO_05"
+direction = "credit"
+pattern = '\b(loan|disb|disburse(d|ment|al)?|disbursal|finance ltd|fincorp|finserv|mpokket|kreditbee|navi|moneyview|ugro)\b'
+
+[[rules]]
+code = "RE_08"
+direction = "credit"
+pattern = '\brent\b'
+
+[[rules]]
+code = "RE_16"
+direction = "credit"
+pattern = '\b(inward remittance|swift|foreign)\b'
+
+[[rules]]
+code = "OO_01"
+direction = "debit"
+pattern = '\b(atm|atw|nwd|eaw|cash (wdl|withdrawal)|cash paid|self)\b'
+
+[[rules]]
+code = "LO_01"
+direction = "debit"
+pattern = '\b(credit card|cc payment|cred club|cred|billdesk ?card|sbi ?cards?)\b'
+
+[[rules]]
+code = "LO_06"
+direction = "debit"
+pattern = '\b(foreclosure|pre-?closure|loan closure)\b'
+
+[[rules]]
+code = "LO_08"
+direction = "debit"
+pattern = '\b(debt collection|loan recovery|recovery agent)\b'
+
+[[rules]]
+code = "LO_04"
+direction = "debit"
+pattern = '\b(home loan|housing loan|housing finance|mortgage)\b'
+
+[[rules]]
+code = "LO_02"
+direction = "debit"
+pattern = '\bleas(e|ing)\b'
+
+[[rules]]
+code = "IN_01"
+direction = "debit"
+pattern = '\b(health insurance|star health|care health|niva bupa)\b'
+
+[[rules]]
+code = "IN_05"
+direction = "debit"
+pattern = '\b(vehicle|motor|car|bike) insurance\b'
+
+[[rules]]
+code = "IN_04"
+direction = "debit"
+pattern = '\btravel insurance\b'
+
+[[rules]]
+code = "IN_02"
+direction = "debit"
+pattern = '\b(home|house|building) insurance\b'
+
+[[rules]]
+code = "IN_06"
+direction = "debit"
+pattern = '\b(loan|credit) (insurance|protect)\b'
+
+[[rules]]
+code = "IN_03"
+direction = "debit"
+pattern = '\b(lic|pmjjby|pmsby|life insurance|prudential life|hdfc life|sbi life|max life)\b'
+
+[[rules]]
+code = "IN_16"
+direction = "debit"
+pattern = '\b(atal pension|apy|nps)\b'
+
+[[rules]]
+code = "LO_03"
+direction = "debit"
+pattern = '\b(emi|loan|instal?lment|finance ltd|finserv|fincorp|bajaj fin\w*|muthoot|mpokket|kreditbee|navi|moneyview|ugro)\b'
+
+[[rules]]
+code = "IN_00"
+direction = "debit"
+pattern = '\b(insurance|premium|policybazaar|acko|ergo)\b'
+
+[[rules]]
+code = "IO_02"
+direction = "debit"
+pattern = '\b(mutual fund|sip|groww|kuvera|bse ?star|indian clearing)\b'
+
+[[rules]]
+code = "IO_04"
+direction = "debit"
+pattern = '\b(zerodha|upstox|angel ?one|demat|securities)\b'
+
+[[rules]]
+code = "IO_06"
+direction = "debit"
+pattern = '\b(fd|fixed deposit|rd|recurring deposit|term deposit)\b'
+
+[[rules]]
+code = "IO_01"
+direction = "debit"
+pattern = '\b(bonds?|treasury bill)\b'
+
+[[rules]]
+code = "IO_05"
+direction = "debit"
+pattern = '\b(jar gold|small savings|round ?up savings)\b'
+
+[[rules]]
+code = "II_06"
+direction = "credit"
+pattern = '\b(fd closure|maturity|(fd|rd|term deposit) (proceeds|closed))\b'
+
+[[rules]]
+code = "II_02"
+direction = "credit"
+pattern = '\b(mutual fund|redemption)\b'
+
+[[rules]]
+code = "II_05"
+direction = "credit"
+pattern = '\b(zerodha|upstox|angel ?one|groww)\b'
+
+[[rules]]
+code = "TF_02"
+direction = "debit"
+pattern = '\b(e-?challan|traffic (fine|police)|fine|penalty)\b'
+
+[[rules]]
+code = "TF_03"
+direction = "debit"
+pattern = '\b(income tax|tds|cbdt|gstn|challan|property tax)\b'
+
+[[rules]]
+code = "TF_00"
+direction = "debit"
+pattern = '\b(stamp duty|registration fee|municipal\w*)\b'
+
+[[rules]]
+code = "BL_03"
+direction = "any"
+pattern = '\b(electricity|bescom|tangedco|apspdcl|tsspdcl|tgspdcl|msedcl|water board|gas bill|indane|bharat ?gas|hp ?gas|power)\b'
+
+[[rules]]
+code = "BL_02"
+direction = "any"
+pattern = '\b(airtel\w*|jio\w*|vodafone|vi prepaid|bsnl|recharge|prepaid ?recharge\w*|broadband|act fibernet)\b'
+
+[[rules]]
+code = "BL_01"
+direction = "any"
+pattern = '\b(netflix|spotify|hotstar\w*|prime video|tata ?play|dish ?tv|sun ?direct|youtube)\b'
+
+[[rules]]
+code = "BL_00"
+direction = "debit"
+pattern = '\b(billdesk|bill ?pay(ment)?|bbps)\b'
+
+[[rules]]
+code = "OO_08"
+direction = "debit"
+pattern = '\boffice rent\b'
+
+[[rules]]
+code = "HO_04"
+direction = "debit"
+pattern = '\b(rent|nobroker)\b'
+
+[[rules]]
+code = "FD_04"
+direction = "debit"
+pattern = '\b(wines?|liquors?|bar and rest\w*|beer|tasmac)\b'
+
+[[rules]]
+code = "FD_05"
+direction = "debit"
+pattern = '\b(tobacco|cigarettes?|pan (shop|mahal))\b'
+
+[[rules]]
+code = "FD_01"
+direction = "debit"
+pattern = '\b(bakery|bakers|sweets?|butcher|chicken|mutton|fruits|vegetables?|milk|dairy|organic)\b'
+
+[[rules]]
+code = "FD_02"
+direction = "any"
+pattern = '\b(swiggy|zomato|restaurant|hotel|cafe|dominos|pizza|kfc|mcdonald\w*|canteen|ice ?cream|tiffins?|biryani|tea stall)\b'
+
+[[rules]]
+code = "FD_03"
+direction = "any"
+pattern = '\b(dmart|bigbasket|blinkit|zepto|grofers|reliance (fresh|smart)|smart bazaar|supermarket|super market|kirana|grocer\w*|more retail)\b'
+
+[[rules]]
+code = "SH_01"
+direction = "debit"
+pattern = '\b(garments?|textiles?|clothing|tailors?|fashions?|boutique|silks|sarees?|trends)\b'
+
+[[rules]]
+code = "SH_02"
+direction = "debit"
+pattern = '\b(electronics|mobiles|computers?|croma|reliance digital|software)\b'
+
+[[rules]]
+code = "SH_04"
+direction = "debit"
+pattern = '\b(jewell?er\w*|jewell?ery|tanishq|kalyan jew\w*|malabar gold)\b'
+
+[[rules]]
+code = "SH_05"
+direction = "debit"
+pattern = '\b(general stores?|convenience|provision stores?|7 ?eleven)\b'
+
+[[rules]]
+code = "SH_03"
+direction = "any"
+pattern = '\b(amazon|flipkart|myntra|meesho|ajio|nykaa|snapdeal|paypal|ebay)\b'
+
+[[rules]]
+code = "TR_07"
+direction = "debit"
+pattern = '\b(petrol|petro|fuels?|hpcl|bpcl|iocl|indian ?oil|filling station|service station|shell)\b'
+
+[[rules]]
+code = "TR_08"
+direction = "debit"
+pattern = '\b(fastag|toll|netc)\b'
+
+[[rules]]
+code = "TR_09"
+direction = "debit"
+pattern = '\bparking\b'
+
+[[rules]]
+code = "TR_01"
+direction = "debit"
+pattern = '\b(zoomcar|car rental|bla ?bla ?car)\b'
+
+[[rules]]
+code = "TR_03"
+direction = "debit"
+pattern = '\b(uber|ola|rapido|metro|irctc|redbus|apsrtc|tsrtc|tgsrtc|railways?)\b'
+
+[[rules]]
+code = "TR_05"
+direction = "debit"
+pattern = '\b(auto(mobile)? works|garage|tyres?|puncture|car wash|service cent(er|re)|motors? service)\b'
+
+[[rules]]
+code = "HE_02"
+direction = "debit"
+pattern = '\b(pharmacy|medplus|apollo ph\w*|netmeds|1mg|pharmeasy|medicals?|opticals?|opticians?|chemists?)\b'
+
+[[rules]]
+code = "HE_01"
+direction = "debit"
+pattern = '(?<!upi)/ ?dr\.? [a-z]|\b(hospitals?|clinic|diagnostics?|doctor|dental)\b'
+
+[[rules]]
+code = "ET_02"
+direction = "debit"
+pattern = '\b(school|kids|play ?school|kindergarten|vidyalaya\w*)\b'
+
+[[rules]]
+code = "ET_01"
+direction = "debit"
+pattern = '\b(college|university|tuition|byjus|udemy|coaching)\b'
+
+[[rules]]
+code = "HF_10"
+direction = "debit"
+pattern = '\b(dream11|rummy|my11circle|online gam\w*)\b'
+
+[[rules]]
+code = "HF_03"
+direction = "any"
+pattern = '\b(lottery|casino|betting|bet365)\b'
+
+[[rules]]
+code = "HF_01"
+direction = "debit"
+pattern = '\b(books?|book (stall|depot)|newspaper|magazine)\b'
+
+[[rules]]
+code = "HF_02"
+direction = "debit"
+pattern = '\b(pub|night ?club)\b'
+
+[[rules]]
+code = "HF_04"
+direction = "debit"
+pattern = '\b(bookmyshow|cinemas?|pvr|inox|theatre|museum)\b'
+
+[[rules]]
+code = "HF_06"
+direction = "debit"
+pattern = '\b(sports?|decathlon|sportswear)\b'
+
+[[rules]]
+code = "HF_05"
+direction = "debit"
+pattern = '\b(gym|fitness|cult ?fit|swimming)\b'
+
+[[rules]]
+code = "HF_07"
+direction = "debit"
+pattern = '\b(makemytrip|goibibo|indigo|air india|oyo|cleartrip|travels|lodge|tours)\b'
+
+[[rules]]
+code = "HF_08"
+direction = "debit"
+pattern = '\b(salons?|saloon|parlou?r|spa|beauty|dry clean\w*|laundry)\b'
+
+[[rules]]
+code = "HO_02"
+direction = "debit"
+pattern = '\b(furnitures?|furnishings?|home ?centre|ikea|pepperfry)\b'
+
+[[rules]]
+code = "HO_01"
+direction = "debit"
+pattern = '\b(cement|bricks|granites?|marbles|sanitary|paints?|steels|plywoods?|building material)\b'
+
+[[rules]]
+code = "HO_03"
+direction = "debit"
+pattern = '\b(urban ?company|housekeeping|security service|pest control)\b'
+
+[[rules]]
+code = "SH_06"
+direction = "debit"
+pattern = '\b(hardwares?)\b'
+
+[[rules]]
+code = "OO_13"
+direction = "debit"
+pattern = '\b(advocate|lawyer|notary|chartered|architect|surveyor)\b'
+
+[[rules]]
+code = "FA_02"
+direction = "debit"
+pattern = '\b(charity|donation|temple|trust|foundation|ttd|hundi)\b'
+
+[[rules]]
+code = "FA_05"
+direction = "debit"
+pattern = '\b(pets?|veterinary)\b'
+
+[[rules]]
+code = "FA_08"
+direction = "debit"
+pattern = '\b(funeral|cremation)\b'
+
+[[rules]]
+code = "OO_05"
+direction = "debit"
+pattern = '\b(wallet (load|topup)|prepaid card|add money)\b'
+
+[[rules]]
+code = "OO_14"
+direction = "debit"
+pattern = '\bcourt\b'
+
+[[rules]]
+code = "RE_22"
+direction = "credit"
+pattern = '\bcourt\b'
+
+[[rules]]
+code = "RE_03"
+direction = "credit"
+pattern = '\b(donation|gift)\b'
+
+[[rules]]
+code = "FA_03"
+direction = "debit"
+pattern = '\bgifts?\b'
+
+[[rules]]
+code = "RE_01"
+direction = "credit"
+pattern = '\b(chq dep|cheque dep(osit)?|clg|clearing)\b'
+
+[[rules]]
+code = "OO_02"
+direction = "debit"
+pattern = '\b(chq|cheque|clg|clearing)\b'

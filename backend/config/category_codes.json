@@ -1,0 +1,638 @@
+{
+ "CB_00": {
+  "name": "Cheque Bounce",
+  "meaning": "Generic category for cheque bounce"
+ },
+ "CB_01": {
+  "name": "Cheque Bounce - Inward Technical",
+  "meaning": "Transaction related to inward cheque bounce due to technical reason"
+ },
+ "CB_02": {
+  "name": "Cheque Bounce - Outward Technical",
+  "meaning": "Transaction related to outward cheque bounce due to technical reason"
+ },
+ "CB_03": {
+  "name": "Cheque Bounce - Inward Non-Technical",
+  "meaning": "Transaction related to inward cheque bounce due to insufficient funds"
+ },
+ "CB_04": {
+  "name": "Cheque Bounce - Outward Non-Technical",
+  "meaning": "Transaction related to outward cheque bounce due to insufficient funds"
+ },
+ "PB_00": {
+  "name": "Payment Bounce",
+  "meaning": "Generic payment bounce category"
+ },
+ "PB_01": {
+  "name": "Payment Bounce - EMI",
+  "meaning": "Transaction related to EMI bounce"
+ },
+ "PB_02": {
+  "name": "Payment Bounce - Inward",
+  "meaning": "Transaction related to inward payment bounce"
+ },
+ "PB_03": {
+  "name": "Payment Bounce - Outward",
+  "meaning": "Transaction related to outward payment bounce"
+ },
+ "BL_00": {
+  "name": "Bills",
+  "meaning": "Generic payment of bills (refunds, if positive)"
+ },
+ "BL_01": {
+  "name": "Bills - Pay TV and Music",
+  "meaning": "Payment of subscriptions: TV and Music (refunds, if positive)"
+ },
+ "BL_02": {
+  "name": "Bills - Telco",
+  "meaning": "Payment of subscriptions: Home telephone, Mobile and Internet (refunds, if positive)"
+ },
+ "BL_03": {
+  "name": "Bills - Utilities",
+  "meaning": "Payment of subscriptions: electricity, water, and gas (refunds, if positive)"
+ },
+ "ET_00": {
+  "name": "Education and Training",
+  "meaning": "Generic school expenses (refunds, if positive)"
+ },
+ "ET_01": {
+  "name": "Education and Training - Education",
+  "meaning": "University, Masters, Adult Courses over 18 years (refunds, if positive)"
+ },
+ "ET_02": {
+  "name": "Education and Training - Kids Education",
+  "meaning": "Educational expenses for children: school books, school canteen, school fees, after-school care under 18 years (refunds, if positive)"
+ },
+ "FA_00": {
+  "name": "Family",
+  "meaning": "Generic incomes/expenses related to the family"
+ },
+ "FA_01": {
+  "name": "Self/ Internal Transfer",
+  "meaning": "Transfer of funds between accounts belonging to the same customer"
+ },
+ "FA_02": {
+  "name": "Family - Charity and Donation",
+  "meaning": "Donations to non-profit organizations and charitable association"
+ },
+ "FA_03": {
+  "name": "Family - Gifts OUT",
+  "meaning": "Economic exchanges between private individuals, including gifts and wedding lists"
+ },
+ "FA_04": {
+  "name": "Family - Kids Expenses",
+  "meaning": "Expenses related to the child under 18 years"
+ },
+ "FA_05": {
+  "name": "Family - Pets",
+  "meaning": "Expenses related to pets"
+ },
+ "FA_06": {
+  "name": "Family - Pocket Money",
+  "meaning": "Pocket Money"
+ },
+ "FA_07": {
+  "name": "Family - Child Support OUT",
+  "meaning": "Payment of maintenance allowance (after divorce), alimony, child support"
+ },
+ "FA_08": {
+  "name": "Family - End of life",
+  "meaning": "Funeral expenses, cremation, burial, tombstones"
+ },
+ "FD_00": {
+  "name": "Food and Daily spending",
+  "meaning": "Generic expenses for food and drink (refunds, if positive)"
+ },
+ "FD_01": {
+  "name": "Food and Daily spending - Food Store, Take away and organic shop",
+  "meaning": "Organic shops, small grocery stores and food shops: baker, butcher, pastry... (refunds, if positive)"
+ },
+ "FD_02": {
+  "name": "Food and Daily spending - Restaurant, Canteen and Cafeteria",
+  "meaning": "Cafe, bar, ice cream parlors, restaurants and canteens (refunds, if positive)"
+ },
+ "FD_03": {
+  "name": "Food and Daily spending - Supermarket and mass retailers",
+  "meaning": "Supermarket and mass retailers (refunds, if positive)"
+ },
+ "FD_04": {
+  "name": "Food and Daily spending - Liquor shops",
+  "meaning": "Liquor stores (refunds, if positive)"
+ },
+ "FD_05": {
+  "name": "Food and Daily spending - Tobacco shops",
+  "meaning": "Tobacco, cigarettes, e- cigarettes... (refunds, if positive)"
+ },
+ "HE_00": {
+  "name": "Health",
+  "meaning": "Generic expenses in health (refunds, if positive)"
+ },
+ "HE_01": {
+  "name": "Health - Medical Visits",
+  "meaning": "Medical examination and medical specialist exam (refunds, if positive)"
+ },
+ "HE_02": {
+  "name": "Health - Pharmacy and Appliances",
+  "meaning": "Expenses in medicines and health products: orthopedic product stores, optical, hearing aid, pharmacy stores… (refunds, if positive)"
+ },
+ "HF_00": {
+  "name": "Hobbies and Free time",
+  "meaning": "Generic expenses in hobbies (refunds, if positive)"
+ },
+ "HF_01": {
+  "name": "Hobbies and Free time - Books and Magazines",
+  "meaning": "Expenses in books, newspapers and magazines (refunds, if positive)"
+ },
+ "HF_02": {
+  "name": "Hobbies and Free time - Pubs, Clubs and Night Life",
+  "meaning": "Expenses in pubs, nightclubs, discos… (refunds, if positive)"
+ },
+ "HF_03": {
+  "name": "Hobbies and Free time - Games and Gambling",
+  "meaning": "Expenses/Wins in bingo, poker, slot machines, casino, sports bets, bets, lottery"
+ },
+ "HF_04": {
+  "name": "Hobbies and Free time - Shows, Museums and Theme Parks",
+  "meaning": "Expenses in shows, cinemas, exhibitions and museums (refunds, if positive)"
+ },
+ "HF_05": {
+  "name": "Hobbies and Free time - Sports Activities",
+  "meaning": "Generic expenses in sport, sons included (refunds or prizes, if positive)"
+ },
+ "HF_06": {
+  "name": "Hobbies and Free time - Sporting Goods",
+  "meaning": "Sporting goods and Sportswear (refunds, if positive)"
+ },
+ "HF_07": {
+  "name": "Hobbies and Free time - Travel",
+  "meaning": "Travel expenses in hotels, flights, travel agency, holiday package... (refunds, if positive)"
+ },
+ "HF_08": {
+  "name": "Hobbies and Free time - Wellness, Beauty and Personal care",
+  "meaning": "Expenses in perfumeries, herbalists, hairdressers, beauticians, dry cleaning (refunds, if positive)"
+ },
+ "HF_09": {
+  "name": "Hobbies and Free time - Membership Fees",
+  "meaning": "Expenses in associations, cultural, social (no charity), politics, trade association... (refunds or association dividends, if positive)"
+ },
+ "HF_10": {
+  "name": "Hobbies and Free time - Online games",
+  "meaning": "Expenses in online games (refunds, if positive)"
+ },
+ "HO_00": {
+  "name": "House",
+  "meaning": "Generic expenses in House (refunds, if positive)"
+ },
+ "HO_01": {
+  "name": "House - Building Renovation",
+  "meaning": "Expenses in building materials and building renovations, artisans, renovation and construction workers (refunds, if positive)"
+ },
+ "HO_02": {
+  "name": "House - Furnishings and Home Accessories",
+  "meaning": "Expenses in furnishing and home accessories (internal and external), bricolage, do-it-yourself (refunds, if positive)"
+ },
+ "HO_03": {
+  "name": "House - Home Services",
+  "meaning": "Expanses in home services, condominium, gardener, electrician, domestic help, colf, security service (refunds, if positive)"
+ },
+ "HO_04": {
+  "name": "House - Rent OUT",
+  "meaning": "Rent payment, house, property, garage..."
+ },
+ "II_00": {
+  "name": "Investment IN",
+  "meaning": "Generic revenues in Investments"
+ },
+ "II_01": {
+  "name": "Investment IN - Bonds IN",
+  "meaning": "Sale of bonds"
+ },
+ "II_02": {
+  "name": "Investment IN - Funds IN",
+  "meaning": "Sale of funds (pension fund and investment fund)"
+ },
+ "II_03": {
+  "name": "Investment IN - Interest and dividends IN",
+  "meaning": "Revenues from dividends of listed companies or closely held listed companies and investment interests"
+ },
+ "II_04": {
+  "name": "Investment IN - Real Estate IN",
+  "meaning": "Sale of buildings, houses, garages, depot, warehouses..."
+ },
+ "II_05": {
+  "name": "Investment IN - Shares and Stocks IN",
+  "meaning": "Sale of stocks and shares of held non-listed companies"
+ },
+ "II_06": {
+  "name": "Investment IN - Bank Deposit",
+  "meaning": "Termination of the bank deposit"
+ },
+ "IN_00": {
+  "name": "Insurance",
+  "meaning": "Generic expenses in Insurances, identity insurance"
+ },
+ "IN_01": {
+  "name": "Insurance - Health Insurance",
+  "meaning": "Health Insurance"
+ },
+ "IN_02": {
+  "name": "Insurance - Building Insurance",
+  "meaning": "House Insurance"
+ },
+ "IN_03": {
+  "name": "Insurance - Life Insurance",
+  "meaning": "Life Insurance"
+ },
+ "IN_04": {
+  "name": "Insurance - Travel Insurance",
+  "meaning": "Travel Insurance"
+ },
+ "IN_05": {
+  "name": "Insurance - Vehicle Insurance",
+  "meaning": "Vehicle Insurance"
+ },
+ "IN_06": {
+  "name": "Insurance - Loan Insurance",
+  "meaning": "Mortgage or loan insurance"
+ },
+ "IN_07": {
+  "name": "Insurance - Combined Insurance",
+  "meaning": "Companies with combined insurances. In case there are two or more different types of insurance (e.g. dental and health)"
+ },
+ "IN_08": {
+  "name": "Insurance - Liability",
+  "meaning": "Liability insurance"
+ },
+ "IN_09": {
+  "name": "Insurance - Legal Protection",
+  "meaning": "Legal protection insurance"
+ },
+ "IN_10": {
+  "name": "Insurance - Dental",
+  "meaning": "Dental insurance"
+ },
+ "IN_11": {
+  "name": "Insurance - Additional Health",
+  "meaning": "Additional health insurance"
+ },
+ "IN_12": {
+  "name": "Insurance - Care",
+  "meaning": "Care insurance"
+ },
+ "IN_13": {
+  "name": "Insurance - Household",
+  "meaning": "Household insurance"
+ },
+ "IN_14": {
+  "name": "Insurance - Income Protection",
+  "meaning": "Own-occupation disability insurance"
+ },
+ "IN_15": {
+  "name": "Insurance - Equity-Linked Life",
+  "meaning": "Equity-linked life insurance"
+ },
+ "IN_16": {
+  "name": "Insurance - Pension Fund",
+  "meaning": "Pension Fund life insurance"
+ },
+ "IO_00": {
+  "name": "Investment OUT",
+  "meaning": "Generic expanses in Investments"
+ },
+ "IO_01": {
+  "name": "Investment OUT - Bonds OUT",
+  "meaning": "Purchase of bonds and government securities"
+ },
+ "IO_02": {
+  "name": "Investment OUT - Funds OUT",
+  "meaning": "Purchase of funds (pension and investment)"
+ },
+ "IO_03": {
+  "name": "Investment OUT - Real Estate OUT",
+  "meaning": "Purchase of buildings (houses, garages, depot, warehouses ...)"
+ },
+ "IO_04": {
+  "name": "Investment OUT - Shares and Stocks OUT",
+  "meaning": "Purchase of stocks and shares of held non-listed companies, repurchase agreements also"
+ },
+ "IO_05": {
+  "name": "Investment OUT - Small savings",
+  "meaning": "Regular, small amounts that are added to the saving account"
+ },
+ "IO_06": {
+  "name": "Investment OUT - Bank Deposit",
+  "meaning": "Opening a bank deposit (a small percentage of the account's total is added to the amount of money already in the account), keyword lokata"
+ },
+ "LO_00": {
+  "name": "Loans",
+  "meaning": "Generic expenses in Loans (refunds, if positive)"
+ },
+ "LO_01": {
+  "name": "Loans - Credit Card",
+  "meaning": "Credit card bill, credit card balance (refunds, if positive)"
+ },
+ "LO_02": {
+  "name": "Loans - Leasing OUT",
+  "meaning": "Expenses in leasing"
+ },
+ "LO_03": {
+  "name": "Loans - Loan Instalment",
+  "meaning": "Payment of Loan instalment: personal loans, loans for the purchase of goods and services (car, smartphone, motorcycle)"
+ },
+ "LO_04": {
+  "name": "Loans - Mortgage Instalment",
+  "meaning": "Payment of mortgage Instalment"
+ },
+ "LO_05": {
+  "name": "Loans - Mortgage and Loan Disbursement",
+  "meaning": "Mortgage or loan disbursement"
+ },
+ "LO_06": {
+  "name": "Loans - Mortgage and Loan Payoff",
+  "meaning": "Pay off and clear Mortgage and Loan"
+ },
+ "LO_07": {
+  "name": "Loans - Interest OUT",
+  "meaning": "Payments of interests"
+ },
+ "LO_08": {
+  "name": "Loans - Debt Collection",
+  "meaning": "Payments of debt collection and recovery instalment"
+ },
+ "OO_00": {
+  "name": "Other Outputs",
+  "meaning": "Generic expenses"
+ },
+ "OO_01": {
+  "name": "Other Outputs - Cash withdrawal",
+  "meaning": "Cash withdrawal (ATM)"
+ },
+ "OO_02": {
+  "name": "Other Outputs - Cheques OUT",
+  "meaning": "Cheque payment"
+ },
+ "OO_03": {
+  "name": "Peer to Peer Transactions OUT",
+  "meaning": "Outgoing transactions related to exchange of money between privates, direct bank transfer, direct money transfer and non- interest bearing loans"
+ },
+ "OO_04": {
+  "name": "Reversals OUT",
+  "meaning": "Reversal transaction due to low balance or other reasons"
+ },
+ "OO_05": {
+  "name": "Other Outputs - Prepaid Debit Card",
+  "meaning": "Recharge of prepaid Debit Card (refunds, if positive)"
+ },
+ "OO_06": {
+  "name": "Other Outputs - Transfers OUT",
+  "meaning": "Generic outgoing transactions"
+ },
+ "OO_07": {
+  "name": "Other Outputs - Employee Payment",
+  "meaning": "Payment of employees"
+ },
+ "OO_08": {
+  "name": "Other Outputs - Business Supplies",
+  "meaning": "Rents and expenses related to a freelancer account. E.g. office rent, invoice of raw materials or services"
+ },
+ "OO_10": {
+  "name": "Other Outputs - Recurring Debit",
+  "meaning": "Generic repetitive transfers"
+ },
+ "OO_11": {
+  "name": "Other Outputs - Foreign Transactions OUT",
+  "meaning": "Foreign purchases and shopping internationally"
+ },
+ "OO_12": {
+  "name": "Other Outputs - Cash and Collection Orders & Factoring OUT",
+  "meaning": "Payment of Cash Orders (C/O) and Factoring"
+ },
+ "OO_13": {
+  "name": "Other Outputs - Professionals",
+  "meaning": "Payment of professionals: Notary, Accountant, Architect, Surveyor, Lawyer... (refunds, if positive)"
+ },
+ "OO_14": {
+  "name": "Other Outputs - Court Ruling & Unpaid Effect OUT",
+  "meaning": "Payment of penalties deriving from court rulings, unpaid effects, frauds"
+ },
+ "OO_15": {
+  "name": "Other Outputs - Chargeback OUT",
+  "meaning": "Charge-back if balance was too low or other reasons"
+ },
+ "OO_16": {
+  "name": "Other Outputs - Garnishment OUT",
+  "meaning": "Garnishment (P-account)"
+ },
+ "RE_00": {
+  "name": "Revenues",
+  "meaning": "Generic revenues"
+ },
+ "RE_01": {
+  "name": "Revenues - Cheques IN",
+  "meaning": "Cheque cashing"
+ },
+ "RE_02": {
+  "name": "Revenues - Child Support IN",
+  "meaning": "Income of maintenance allowance after divorce, alimony, child support"
+ },
+ "RE_03": {
+  "name": "Revenues - Gift and Donation IN",
+  "meaning": "Amount received as a gift or donation"
+ },
+ "RE_04": {
+  "name": "Revenues - Income - Pensions",
+  "meaning": "Revenues from pensions"
+ },
+ "RE_05": {
+  "name": "Revenues - Income - Salary",
+  "meaning": "Revenues from salary"
+ },
+ "RE_06": {
+  "name": "Revenues - Insurance IN",
+  "meaning": "Revenues from insurance reimbursement"
+ },
+ "RE_07": {
+  "name": "Peer to Peer Transaction IN",
+  "meaning": "Incoming transactions related to exchange of money between privates: direct bank transfer, direct money transfer and non- interest bearing loans"
+ },
+ "RE_08": {
+  "name": "Revenues - Rent IN",
+  "meaning": "Revenues from rent, house, property, garage..."
+ },
+ "RE_09": {
+  "name": "Revenues - Scholarship IN",
+  "meaning": "Revenues from the university, scholarship, fellowship, Erasmus scholarships..."
+ },
+ "RE_10": {
+  "name": "Revenues - Social Welfare",
+  "meaning": "Revenues from social welfare, citizenship basic income, government check, unemployment allowance, sickness allowance..."
+ },
+ "RE_11": {
+  "name": "Revenues - Transfers IN",
+  "meaning": "Generic incoming transactions"
+ },
+ "RE_12": {
+  "name": "Revenues - Non-Employee Incomes",
+  "meaning": "Revenues from non- employee incomes and dividends paid by partnerships or unlisted small corporations (it is necessary that the subject works inside the firm without being an employee)"
+ },
+ "RE_13": {
+  "name": "Revenues - Cash and Collection Orders & Factoring IN",
+  "meaning": "Revenues from Cash Orders (C/O) and Factoring"
+ },
+ "RE_14": {
+  "name": "Revenues - Leasing IN",
+  "meaning": "Revenues from leasing"
+ },
+ "RE_15": {
+  "name": "Revenues - Cash Deposit",
+  "meaning": "Cash Deposit"
+ },
+ "RE_16": {
+  "name": "Revenues - Foreign Transactions IN",
+  "meaning": "Incoming foreign transactions"
+ },
+ "RE_17": {
+  "name": "Revenues - Recurring Credit",
+  "meaning": "Repetitive transfer"
+ },
+ "RE_18": {
+  "name": "Revenues - Refunds IN",
+  "meaning": "Revenues from generic refunds"
+ },
+ "RE_19": {
+  "name": "Revenues - Severance IN",
+  "meaning": "Severance pay"
+ },
+ "RE_20": {
+  "name": "Revenues - Work-Expenses Refund",
+  "meaning": "Reimbursement of expenses related to job: travel reimbursement, lunch and dinner reimbursement, per diem ..."
+ },
+ "RE_21": {
+  "name": "Revenues - Heritage IN",
+  "meaning": "Revenues from inheritance"
+ },
+ "RE_22": {
+  "name": "Revenues - Court Ruling IN",
+  "meaning": "Revenues from penalties deriving from court rulings, unpaid effects, frauds"
+ },
+ "RE_23": {
+  "name": "Reversals IN",
+  "meaning": "Reversal transaction due to low balance or other reasons"
+ },
+ "RE_24": {
+  "name": "Revenues - Garnishment IN",
+  "meaning": "Garnishment (P-account)"
+ },
+ "RE_25": {
+  "name": "Revenues - Cash Rebate",
+  "meaning": "Refunds from a Cash rebate (money refunded to customers who buy merchandise from retailers within a specified time). Also Government cash rebate programs."
+ },
+ "RE_26": {
+  "name": "Revenues - Collection",
+  "meaning": "1 cent messages from collection agencies to contact them"
+ },
+ "SH_00": {
+  "name": "Shopping",
+  "meaning": "Generic debit card payments (refunds, if positive)"
+ },
+ "SH_01": {
+  "name": "Shopping - Clothing",
+  "meaning": "Purchase in clothing (no sport), also tailor (refunds, if positive)"
+ },
+ "SH_02": {
+  "name": "Shopping - Consumer Electronics and Software",
+  "meaning": "Purchase in electronic, technology and software (refunds, if positive)"
+ },
+ "SH_03": {
+  "name": "Shopping - E-commerce, Online Shopping and Home Delivery",
+  "meaning": "Generic transactions of online expenses, eg: Amazon, Paypal, Ebay without merchant or product information (refunds, if positive)"
+ },
+ "SH_04": {
+  "name": "Shopping - Luxury Goods",
+  "meaning": "Purchase in luxury goods, jewelery, haute couture and fashion (refunds, if positive)"
+ },
+ "SH_05": {
+  "name": "Shopping - Convenience Shop",
+  "meaning": "Local shop that have a little bit of everything from food to stationary like 7Eleven (refunds, if positive)"
+ },
+ "SH_06": {
+  "name": "Shopping - Do-it-yourself store",
+  "meaning": "Anything can be bought in a large do-it-yourself store. Construction, gardening, pets, furniture, accessories (refunds, if positive)"
+ },
+ "SH_07": {
+  "name": "Shopping - Cashback",
+  "meaning": "Shopping with Cash Withdrawal: an amount is added to the total purchase price of a transaction paid by debit card and the customer receives that amount in cash along with the purchase"
+ },
+ "TF_00": {
+  "name": "Taxes, Fines and Fees",
+  "meaning": "Generic transactions of taxes and fees (refunds, if positive)"
+ },
+ "TF_01": {
+  "name": "Taxes, Fines and Fees - Bank Charges and Fees",
+  "meaning": "Payment of bank charges, bank investigation fees, financing practices (refunds, if positive)"
+ },
+ "TF_02": {
+  "name": "Taxes, Fines and Fees - Fines",
+  "meaning": "Payment of fines and penalties (refunds, if positive)"
+ },
+ "TF_03": {
+  "name": "Taxes, Fines and Fees - Taxes",
+  "meaning": "Payment of taxes (refunds, if positive)"
+ },
+ "TF_04": {
+  "name": "DEPRECATED - Taxes, Fines and Fees - Withholding Tax",
+  "meaning": "Payment of withholding Tax (refunds, if positive)"
+ },
+ "TF_05": {
+  "name": "Taxes, Fines and Fees - Zero amount transactions",
+  "meaning": "0 cent message (from the bank, about change of terms or negative balance) and Confirmation Transfer"
+ },
+ "TR_00": {
+  "name": "Transportation",
+  "meaning": "Generic expenses in Transportation (refunds, if positive)"
+ },
+ "TR_01": {
+  "name": "Transportation - Car Rental",
+  "meaning": "Payment for car rent, car sharing or car pooling"
+ },
+ "TR_02": {
+  "name": "DEPRECATED - Transportation - Fuel",
+  "meaning": "Payment for fuel"
+ },
+ "TR_03": {
+  "name": "Transportation - Public Transport",
+  "meaning": "Payment for public transport: train, bus, taxi, metro (refunds, if positive)"
+ },
+ "TR_04": {
+  "name": "DEPRECATED - Transportation - Tolls and Parking",
+  "meaning": "Payment of tools and parking (refunds, if positive)"
+ },
+ "TR_05": {
+  "name": "Transportation - Vehicle Costs",
+  "meaning": "Payment for maintenance, overhaul, revision and repair of vehicles (refunds, if positive)"
+ },
+ "TR_06": {
+  "name": "Transportation - Vehicle Purchase and Sale",
+  "meaning": "Vehicle sales/purchase (no loans)"
+ },
+ "TR_07": {
+  "name": "Transportation - Gas station",
+  "meaning": "Payment for fuel but also food, cigarettes, newspapers… can be bought there"
+ },
+ "TR_08": {
+  "name": "Transportation - Tolls",
+  "meaning": "Tolls (refunds, if positive)"
+ },
+ "TR_09": {
+  "name": "Transportation - Parking",
+  "meaning": "Parking (refunds, if positive)"
+ },
+ "ZZ_98": {
+  "name": "Generic - Income",
+  "meaning": "Generic income transaction"
+ },
+ "ZZ_99": {
+  "name": "Generic - Expenses",
+  "meaning": "Generic expenses transaction"
+ }
+}

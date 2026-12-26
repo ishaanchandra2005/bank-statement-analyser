@@ -1,0 +1,643 @@
+"""Find the transaction table on each page and return its rows as text per column.
+
+Two readers cover the common layouts: tables with a drawn grid are read cell by
+cell; everything else is read by the position of each word under the headings.
+"""
+
+import re
+from collections.abc import Collection, Iterator
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+from app.pipeline.parsers.holder import find_details
+from app.pipeline.parsers.values import (
+    MONEY_WORD,
+    heading_field,
+    is_table_heading,
+    parse_date,
+    parse_money,
+    signed_money,
+)
+
+Row = dict[str, str]
+MONEY_FIELDS = ("debit", "credit", "amount", "balance")
+FOOTER = re.compile(
+    r"^\W*(page\b|statement summary|opening balance|closing balance|(grand |sub ?)?total\b"
+    r"|this is a|computer generated|generated (on|by)|registered office|legends?\b"
+    r"|end of statement|brought forward|carried forward|disclaimer|\*{2,}|-{5,})",
+    re.IGNORECASE,
+)
+
+
+CELL_MARGIN = 2.0  # Account Aggregator statements start each value this far into its cell
+
+
+CARRIED = re.compile(r"\b(brought|carried) forward\b", re.IGNORECASE)
+CURRENCY = re.compile(r"^([-+]|inr|rs\.?|₹)$", re.IGNORECASE)
+
+
+@dataclass
+class Column:
+    field: str | None
+    x0: float
+    x1: float
+
+
+@dataclass
+class PageRows:
+    preamble: str | None  # text above the table, or None if the page has no heading row
+    rows: list[Row] = field(default_factory=list)
+    carried: str = ""  # the end of the last narration on the page before
+
+
+@dataclass
+class Memory:
+    """The last heading seen, for pages that continue a table without repeating it."""
+
+    grid: list[str | None] | None = None
+    columns: list[Column] | None = None
+    centred: bool | None = None  # narrations are centred on their date, not below it
+    text_x0: float | None = None  # left edge of the last narration
+
+
+def read_page(page: Any, memory: Memory) -> PageRows:
+    lines = _lines(page)
+    result = _read_grid(page, lines, memory) or _read_words(lines, memory)
+    if result.preamble is not None:
+        printed_above = set(result.preamble.split("\n"))
+        above = [line for line in lines if _text(line) in printed_above]
+        for label, value in find_details(above).items():
+            result.preamble += f"\n@{label}: {value}"
+    return result
+
+
+def _lines(page: Any) -> list[list[dict[str, Any]]]:
+    words = page.extract_words(x_tolerance=1.5, y_tolerance=2)
+    lines: list[list[dict[str, Any]]] = []
+    for word in sorted(words, key=lambda word: (word["top"], word["x0"])):
+        if lines and abs(word["top"] - lines[-1][0]["top"]) <= 3:
+            lines[-1].append(word)
+        else:
+            lines.append([word])
+    return [sorted(line, key=lambda word: word["x0"]) for line in lines]
+
+
+def _text(line: list[dict[str, Any]]) -> str:
+    return " ".join(word["text"] for word in line)
+
+
+# --- tables with a drawn grid ---
+
+
+def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows | None:
+    result = PageRows(preamble=None)
+    details: list[str] = []
+    runs = _text_runs(page)
+    for table in page.find_tables():
+        cells = [[cell or "" for cell in row] for row in table.extract()]
+        boxes = [row.cells for row in table.rows]
+        details.extend(_label_lines(_cells_from_page(cells, boxes, page)))
+        for row, row_boxes in zip(cells, boxes, strict=True):
+            fields = _name_columns(row)
+            if _only_balance_is_text(row):
+                fields = _infer_fields(cells) or list(memory.grid or fields)
+            if is_table_heading({name for name in fields if name}):
+                memory.grid = _first_of_each(fields)
+                if result.preamble is None:
+                    above = [line for line in lines if line[0]["top"] < table.bbox[1]]
+                    result.preamble = "\n".join([*map(_text, above), *details])
+            elif memory.grid and len(row) == len(memory.grid):
+                result.rows.append(
+                    _grid_row(memory.grid, _repair(row, row_boxes, memory.grid, runs))
+                )
+    # Several dates in one cell: only the columns are ruled, so rows cannot be told apart.
+    if not result.rows or any(_date_count(row.get("date", "")) > 1 for row in result.rows):
+        return None
+    return result
+
+
+def _name_columns(headings: list[str]) -> list[str | None]:
+    """ "Debit/Credit" holds amounts, unless there is an amount column too. Then it is the type."""
+    fields = [heading_field(text) for text in headings]
+    if fields.count("amount") > 1:
+        for index, text in enumerate(headings):
+            if fields[index] == "amount" and re.fullmatch(
+                r"(debit|dr) ?/ ?(credit|cr)|(credit|cr) ?/ ?(debit|dr)", _squash(text), re.I
+            ):
+                fields[index] = "type"
+    return fields
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _only_balance_is_text(row: list[str]) -> bool:
+    """SBI draws its headings as pictures, apart from the last one."""
+    return len(row) >= 5 and not any(row[:-1]) and heading_field(row[-1]) == "balance"
+
+
+def _infer_fields(cells: list[list[str]]) -> list[str | None] | None:
+    """Work out the columns from their contents: dates first, the longest text is the
+    narration, and the two columns before the balance hold the money."""
+    rows = [row for row in cells if parse_date(row[0]) and parse_money(row[-1])]
+    if not rows:
+        return None
+    last = len(rows[0]) - 1
+    money = [last - 2, last - 1]
+    if not all(_is_amount_or_blank(row[index]) for row in rows for index in money):
+        return None
+    fields: list[str | None] = [None] * (last + 1)
+    fields[0], fields[last] = "date", "balance"
+    others = list(range(1, last - 2))
+    if others and all(parse_date(row[others[0]]) for row in rows):
+        fields[others.pop(0)] = "value_date"
+    if not others:
+        return None
+    text = max(others, key=lambda index: sum(len(row[index]) for row in rows))
+    fields[text] = "description"
+    for index in others:
+        if index != text:
+            fields[index] = "ref"
+            break
+    names = ("credit", "debit") if _credit_comes_first(rows) else ("debit", "credit")
+    fields[money[0]], fields[money[1]] = names
+    return fields
+
+
+def _is_amount_or_blank(cell: str) -> bool:
+    text = "".join(cell.split())
+    return text in ("", "-") or bool(MONEY_WORD.match(text))
+
+
+def _credit_comes_first(rows: list[list[str]]) -> bool:
+    """Let the running balance decide which money column adds to it."""
+    changes = []
+    for row in rows:
+        first, second = parse_money(row[-3]), parse_money(row[-2])
+        changes.append((second[0] if second else 0) - (first[0] if first else 0))
+    balances = [signed_money(row[-1]) or 0 for row in rows]
+    normal = swapped = 0
+    for index in range(1, len(rows)):
+        step = balances[index] - balances[index - 1]
+        # Oldest first, the step is this row's amount; newest first, the row above's, negated.
+        normal += step in (changes[index], -changes[index - 1])
+        swapped += step in (-changes[index], changes[index - 1])
+    return swapped > normal
+
+
+@dataclass
+class Run:
+    """Characters written one after another on one line, as the PDF stores them."""
+
+    text: str
+    x0: float
+    x1: float
+    middle: float
+    first: float  # width of the first character
+
+
+def _text_runs(page: Any, starts: Collection[float] = ()) -> list[Run]:
+    """A run also ends where the text of another cell starts, if those places are given.
+    Empty when the PDF does not store spaces, as runs then say nothing about words."""
+    runs: list[Run] = []
+    if not any(char["text"] == " " for char in page.chars):
+        return runs
+    for char in page.chars:
+        middle = (char["top"] + char["bottom"]) / 2
+        last = runs[-1] if runs else None
+        new_cell = any(abs(char["x0"] - start) < 0.05 for start in starts)
+        if (
+            last
+            and not new_cell
+            and abs(last.middle - middle) < 1
+            and abs(char["x0"] - last.x1) < 1
+        ):
+            last.text += char["text"]
+            last.x1 = char["x1"]
+        else:
+            width = char["x1"] - char["x0"]
+            runs.append(Run(char["text"], char["x0"], char["x1"], middle, width))
+    return runs
+
+
+def _repair(row: list[str], boxes: Any, fields: list[str | None], runs: list[Run]) -> list[str]:
+    """Re-read narrations from the runs that start in their cell.
+
+    Long narrations can be printed past the edge of their cell. Reading by position
+    would cut them off and add the rest to the next column.
+    """
+    if "description" not in fields:
+        return row
+    index = fields.index("description")
+    box = boxes[index]
+    if not box:
+        return row
+    x0, top, x1, bottom = box
+    lines = _cell_lines([run for run in runs if x0 - 1 <= run.x0 < x1], top, bottom)
+    printed = "".join("".join(run.text for run in lines).split())
+    if not printed or printed[:8] not in "".join(row[index].split())[:10]:
+        return row
+    # A line that reaches the next column is stored joined to the type printed there.
+    lines = [
+        replace(run, text=re.sub(r"(DEBIT|CREDIT)$", "", run.text)) if run.x1 > x1 + 8 else run
+        for run in lines
+    ]
+    # Text is wrapped a little inside the cell: leave three left margins.
+    text = _unwrap(lines, right_edge=x1 - 3 * max(lines[0].x0 - x0, 1))
+    return [*row[:index], text, *row[index + 1 :]]
+
+
+def _cell_lines(column: list[Run], top: float, bottom: float) -> list[Run]:
+    """The runs of one cell. The last line of a full cell can be printed just below its
+    border. It is then much closer to the next cell's first line than lines ever are."""
+    column = sorted(column, key=lambda run: run.middle)
+    lines = []
+    for run, after in zip(column, [*column[1:], None], strict=True):
+        overflow = (
+            after is not None
+            and 1 < after.middle - run.middle < 5
+            and abs(after.x0 - run.x0) < 1
+            and len(run.text) < 25
+        )
+        middle = run.middle - 8 if overflow else run.middle
+        if top <= middle <= bottom:
+            lines.append(run)
+    return lines
+
+
+SPLIT_WORD = "\u2060"  # an invisible character where a line break fell inside a word
+
+
+def _unwrap(lines: list[Run], right_edge: float) -> str:
+    """Join wrapped lines. A line that stopped while the next character still fitted was
+    broken at a space, which the PDF leaves out, or after a hyphen. Any other line was
+    full, so the break fell inside a word, which is marked."""
+    text = lines[0].text
+    for before, after in zip(lines, lines[1:], strict=False):
+        had_room = before.x1 + after.first <= right_edge
+        text += f" {after.text}" if had_room and not text.endswith("-") else SPLIT_WORD + after.text
+    return text
+
+
+def _cells_from_page(cells: list[list[str]], boxes: list[Any], page: Any) -> list[list[str]]:
+    """Account details, read like narrations: a value too wide for its cell stays whole
+    instead of losing its last letters to the next cell."""
+    if not any("Name" in row or "IFSC" in row for row in cells):
+        return cells
+    edges = {box[0] for row in boxes for box in row if box}
+    runs = _text_runs(page, {edge + CELL_MARGIN for edge in edges})
+    if not runs:
+        return cells
+    result = []
+    for number, (row, row_boxes) in enumerate(zip(cells, boxes, strict=True), start=1):
+        # The last line of an address can be under the border, in the gap before the next table.
+        next_box = (
+            next((box for box in boxes[number] if box), None) if number < len(boxes) else None
+        )
+        below = 8 if next_box is None or next_box[3] - next_box[1] < 12 else 0
+        texts = []
+        for cell, box in zip(row, row_boxes, strict=True):
+            if not box:
+                texts.append(cell)
+                continue
+            x0, top, x1, bottom = box
+            inside = [
+                run
+                for run in runs
+                if x0 - 1.5 <= run.x0 < x1 - 1.5 and top <= run.middle <= bottom + below
+            ]
+            inside.sort(key=lambda run: (round(run.middle), run.x0))
+            text = ""
+            for before, run in zip([None, *inside], inside, strict=False):
+                same_line = before and before.middle == run.middle and run.x0 - before.x1 < 1
+                text += run.text if same_line or not before else f"\n{run.text}"
+            texts.append(text)
+        result.append(texts)
+    return result
+
+
+def _label_lines(cells: list[list[str]]) -> list[str]:
+    """Account details laid out as a row of labels above a row of values."""
+    lines = []
+    for labels, values in zip(cells, cells[1:], strict=False):
+        if len(labels) == len(values) and "ifsc" in " ".join(labels).lower() or "Name" in labels:
+            for label, value in zip(labels, values, strict=False):
+                if label.strip():  # a blank value is kept: it says there is nothing to find
+                    lines.append(f"@{' '.join(label.split())}: {' '.join(value.split())}")
+    return lines
+
+
+def _first_of_each(fields: list[str | None]) -> list[str | None]:
+    return [name if name not in fields[:index] else None for index, name in enumerate(fields)]
+
+
+def _grid_row(fields: list[str | None], cells: list[str]) -> Row:
+    # Line breaks are kept in descriptions: a word may have been split at one.
+    return {
+        name: "\n".join(cell.splitlines()) if name == "description" else " ".join(cell.split())
+        for name, cell in zip(fields, cells, strict=True)
+        if name
+    }
+
+
+def _date_count(text: str) -> int:
+    return len(
+        re.findall(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}[- ][A-Za-z]{3}[- ]\d{2}", text)
+    )
+
+
+# --- everything else ---
+
+
+def _read_words(lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows:
+    heading = _find_heading(lines)
+    result = PageRows(preamble=None)
+    if heading:
+        start, end, memory.columns = heading
+        result.preamble = "\n".join(map(_text, lines[:start]))
+        lines = lines[end:]
+    if memory.columns:
+        centred = _centred_rows(lines, memory)
+        if centred is not None:
+            result.rows = centred
+            return result
+        result.carried = _carried_text(lines, memory)
+        result.rows = list(_word_rows(lines, memory.columns))
+        _remember_text_edge(lines, memory)
+    return result
+
+
+def _find_heading(lines: list[list[dict[str, Any]]]) -> tuple[int, int, list[Column]] | None:
+    """A heading may wrap, so try one, two and three lines together."""
+    for start in range(len(lines)):
+        if not any(heading_field(word["text"]) for word in lines[start]):
+            continue
+        for size in (1, 2, 3):
+            columns = _heading_columns(lines[start : start + size])
+            if is_table_heading({column.field for column in columns if column.field}):
+                return start, start + size, columns
+    return None
+
+
+def _heading_columns(lines: list[list[dict[str, Any]]]) -> list[Column]:
+    phrases: list[tuple[float, float, str]] = []
+    for line in lines:
+        phrases.extend(_phrases(line))
+    merged: list[list[Any]] = []
+    for x0, x1, text in phrases:  # join the wrapped parts of one heading
+        above = next((item for item in merged if x0 < item[1] and x1 > item[0]), None)
+        if above:
+            above[:] = [min(x0, above[0]), max(x1, above[1]), f"{above[2]} {text}"]
+        else:
+            merged.append([x0, x1, text])
+    merged.sort()
+    fields = _first_of_each(_name_columns([item[2] for item in merged]))
+    return [Column(name, item[0], item[1]) for name, item in zip(fields, merged, strict=True)]
+
+
+def _phrases(line: list[dict[str, Any]]) -> Iterator[tuple[float, float, str]]:
+    group = [line[0]]
+    for word in line[1:]:
+        if word["x0"] - group[-1]["x1"] < 0.45 * (word["bottom"] - word["top"]):
+            group.append(word)
+            continue
+        yield group[0]["x0"], group[-1]["x1"], _text(group)
+        group = [word]
+    yield group[0]["x0"], group[-1]["x1"], _text(group)
+
+
+def _is_narration(line: list[dict[str, Any]], columns: list[Column]) -> bool:
+    """Only text, left of the money columns: not a footer, nor a balance brought forward."""
+    money = min(column.x0 for column in columns if column.field in MONEY_FIELDS)
+    text = _text(line)
+    return (
+        line[0]["x0"] < money
+        and not FOOTER.match(text)
+        and not CARRIED.search(text)
+        and not re.fullmatch(r"(value |post )?date", text, re.I)  # the rest of the heading
+        and not any(MONEY_WORD.match(word["text"]) and word["x1"] > money for word in line)
+    )
+
+
+def _carried_text(lines: list[list[dict[str, Any]]], memory: Memory) -> str:
+    """Lines above the first date that line up with the narrations of the page before."""
+    text = []
+    for line in lines:
+        if memory.text_x0 is None or _word_row(line, memory.columns or []):
+            break
+        if abs(line[0]["x0"] - memory.text_x0) > 2 or not _is_narration(line, memory.columns or []):
+            return ""
+        text.append(_text(line))
+    else:
+        return ""  # no transactions on this page
+    return "\n".join(text)
+
+
+def _remember_text_edge(lines: list[list[dict[str, Any]]], memory: Memory) -> None:
+    """Where the narrations start, taken from the last line that holds nothing else."""
+    columns = memory.columns or []
+    memory.text_x0 = None
+    seen_row = False
+    for line in lines:
+        if _word_row(line, columns):
+            seen_row = True
+        elif seen_row and _is_narration(line, columns):
+            memory.text_x0 = line[0]["x0"]
+
+
+def _centred_rows(lines: list[list[dict[str, Any]]], memory: Memory) -> list[Row] | None:
+    """Rows whose narration is centred on the date line, so that half of it is above.
+
+    Returns None if the page is not laid out like that. Between two dates, the lines are
+    divided so that every narration is as close to centred as possible.
+    """
+    columns = memory.columns or []
+    rows = [_word_row(line, columns) for line in lines]
+    dated = [index for index, row in enumerate(rows) if row]
+    if not dated or memory.centred is False:
+        return None
+    usable = [i for i, line in enumerate(lines) if rows[i] or _is_narration(line, columns)]
+    ends, cost = _divide(lines, usable, dated)
+    if memory.centred is None:
+        if len(dated) > 1 and cost / len(dated) >= 2.5:
+            memory.centred = False
+        elif len(dated) > 1 and usable[0] < dated[0]:
+            memory.centred = True
+        if not memory.centred:  # narrations of one line fit either way: decide on a later page
+            return None
+    result = []
+    start = 0
+    for index, end in zip(dated, ends, strict=True):
+        row = dict(rows[index] or {})
+        above: Row = {}
+        for position in usable[start:end]:
+            if position < index:
+                _continue_row(above, lines[position], columns)
+        for name, text in above.items():
+            row[name] = f"{text}\n{row[name]}" if row.get(name) else text
+        for position in usable[start:end]:
+            if position > index:
+                _continue_row(row, lines[position], columns)
+        result.append(row)
+        start = end
+    return result
+
+
+def _divide(
+    lines: list[list[dict[str, Any]]], usable: list[int], dated: list[int]
+) -> tuple[list[int], float]:
+    """For each date, where its lines end in `usable`; and the total distance from centred."""
+    best: dict[int, tuple[float, list[int]]] = {0: (0.0, [])}
+    for number, index in enumerate(dated):
+        here = usable.index(index)
+        until = usable.index(dated[number + 1]) if number + 1 < len(dated) else len(usable)
+        options: dict[int, tuple[float, list[int]]] = {}
+        for start, (cost, ends) in best.items():
+            for end in range(here + 1, until + 1):
+                top, bottom = lines[usable[start]][0]["top"], lines[usable[end - 1]][0]["top"]
+                total = cost + abs((top + bottom) / 2 - lines[index][0]["top"])
+                if end not in options or total < options[end][0]:
+                    options[end] = (total, [*ends, end])
+        best = options
+    cost, ends = min(best.values(), key=lambda option: option[0])
+    return ends, cost
+
+
+def _word_rows(lines: list[list[dict[str, Any]]], columns: list[Column]) -> Iterator[Row]:
+    current: Row | None = None
+    last_bottom = 0.0
+    for line in lines:
+        row = _word_row(line, columns)
+        if row:
+            if current:
+                yield current
+            current, last_bottom = row, line[0]["bottom"]
+            continue
+        height = line[0]["bottom"] - line[0]["top"]
+        too_far = line[0]["top"] - last_bottom > 1.5 * height
+        if current and (too_far or FOOTER.match(_text(line))):
+            yield current
+            current = None
+        if current:
+            _continue_row(current, line, columns)
+            last_bottom = line[0]["bottom"]
+    if current:
+        yield current
+
+
+def _word_row(line: list[dict[str, Any]], columns: list[Column]) -> Row | None:
+    """A transaction starts on a line whose first text, after any serial number, is a date."""
+    start = 0
+    if parse_date(_text(line[:3])) is None and line[0]["text"].rstrip(".").isdigit():
+        start = 1
+    dates, position = _leading_dates(line, start)
+    if not dates or _is_in_narration(dates[0][0], columns):
+        return None
+    row: Row = {}
+    for word, text in dates:
+        name = _nearest(word, [c for c in columns if c.field in ("date", "value_date")])
+        row.setdefault(name if name not in row else "date", text)
+    _place_words(row, line[position:], columns)
+    return row
+
+
+def _is_in_narration(word: dict[str, Any], columns: list[Column]) -> bool:
+    """A wrapped narration can have a line that starts with a date."""
+    text = next((c for c in columns if c.field == "description"), None)
+    days = [_gap(word, c) for c in columns if c.field in ("date", "value_date")]
+    return text is not None and bool(days) and _gap(word, text) < min(days)
+
+
+def _leading_dates(
+    line: list[dict[str, Any]], position: int
+) -> tuple[list[tuple[dict[str, Any], str]], int]:
+    dates = []
+    while size := _date_size(line, position):
+        words = line[position : position + size]
+        dates.append(({"x0": words[0]["x0"], "x1": words[-1]["x1"]}, _text(words)))
+        position += size
+    return dates, position
+
+
+def _date_size(line: list[dict[str, Any]], position: int) -> int:
+    """How many words from here form a date: 1 for 01/02/2025, 3 for 1 Feb 2025."""
+    for size in (1, 3):
+        words = line[position : position + size]
+        if len(words) == size and parse_date(_text(words)):
+            return size
+    return 0
+
+
+def _place_words(row: Row, words: list[dict[str, Any]], columns: list[Column]) -> None:
+    money = [column for column in columns if column.field in MONEY_FIELDS]
+    money_from = min(column.x0 for column in money) - 45
+    text: list[dict[str, Any]] = []
+    last_money = ""
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if MONEY_WORD.match(word["text"]) and word["x1"] > money_from:
+            last_money = _nearest(word, [c for c in money if c.field not in row])
+            if last_money:
+                row[last_money] = word["text"]
+        elif last_money and word["text"].lower().strip("().") in ("cr", "dr"):
+            type_column = next((c for c in columns if c.field == "type"), None)
+            is_type = type_column and _gap(word, type_column) < 3
+            name = "type" if is_type else last_money
+            row[name] = row.get(name, "") + word["text"]
+        elif size := _value_date_size(row, words, index, columns):
+            row["value_date"] = _text(words[index : index + size])
+            index += size - 1
+        elif not (word["x1"] > money_from and CURRENCY.match(word["text"])):
+            text.append(word)
+        index += 1
+    _place_text(row, text, columns)
+
+
+def _value_date_size(
+    row: Row, words: list[dict[str, Any]], index: int, columns: list[Column]
+) -> int:
+    column = next((c for c in columns if c.field == "value_date"), None)
+    if column is None or "value_date" in row or _gap(words[index], column) > 25:
+        return 0
+    return _date_size(words, index)
+
+
+def _continue_row(row: Row, line: list[dict[str, Any]], columns: list[Column]) -> None:
+    extra: Row = {}
+    _place_text(extra, line, columns)
+    for name, text in extra.items():
+        row[name] = f"{row[name]}\n{text}" if row.get(name) else text
+
+
+def _place_text(row: Row, words: list[dict[str, Any]], columns: list[Column]) -> None:
+    ref = next((c for c in columns if c.field == "ref"), None)
+    kind = next((c for c in columns if c.field == "type"), None)
+    for word in words:
+        centre = (word["x0"] + word["x1"]) / 2
+        has_digit = any(char.isdigit() for char in word["text"])
+        name = "description"
+        if (
+            kind
+            and _gap(word, kind) < 3
+            and word["text"].lower().strip(".") in ("cr", "dr", "c", "d")
+        ):
+            name = "type"
+        elif ref and has_digit and ref.x0 - 12 <= centre <= ref.x1 + 12:
+            name = "ref"
+        row[name] = f"{row.get(name, '')} {word['text']}".strip()
+
+
+def _gap(word: dict[str, Any], column: Column) -> float:
+    return float(max(column.x0 - word["x1"], word["x0"] - column.x1, 0))
+
+
+def _nearest(word: dict[str, Any], columns: list[Column]) -> str:
+    """The column whose left edge, right edge or centre lines up best with the word."""
+
+    def distance(column: Column) -> float:
+        left, right = abs(word["x0"] - column.x0), abs(word["x1"] - column.x1)
+        return float(min(left, right, abs(word["x0"] + word["x1"] - column.x0 - column.x1) / 2))
+
+    return min(columns, key=distance).field or "" if columns else ""

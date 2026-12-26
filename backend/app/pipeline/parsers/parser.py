@@ -1,0 +1,223 @@
+"""Turn one statement PDF into accounts with normalized, balance-checked transactions."""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import pdfplumber
+
+from app.pipeline.parsers.profile import find_account_number, read_profile
+from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
+from app.pipeline.parsers.values import parse_date, parse_money, signed_money
+from app.pipeline.statement import Account, MissingCounts, ParsedFile, Txn
+
+NOT_A_TRANSACTION = re.compile(
+    r"^\W*(opening bal|closing bal|balance b/?f|b/?f\b|brought forward|carried forward|c/?f\b)",
+    re.I,
+)
+
+
+@dataclass
+class Draft:
+    booking_date: date
+    value_date: date | None
+    description: str
+    amount: int | None  # without a sign
+    direction: int  # 1 credit, -1 debit, 0 not printed
+    balance: int | None
+    is_marker: bool  # an opening or closing balance line
+    has_time: bool
+    minus: bool  # Dr or Cr is printed, and the amount also has a minus sign
+
+
+def parse_statement(path: Path, password: str = "") -> ParsedFile:
+    sections: list[tuple[str, list[Row]]] = []
+    memory = Memory()
+    with pdfplumber.open(path, password=password) as pdf:
+        for page in pdf.pages:
+            result = read_page(page, memory)
+            if result.preamble is not None and _starts_account(result.preamble, sections):
+                sections.append((result.preamble, []))
+            if result.carried and sections and sections[-1][1]:
+                last = sections[-1][1][-1]
+                last["description"] = f"{last.get('description', '')}\n{result.carried}"
+            if sections:
+                sections[-1][1].extend(result.rows)
+            page.close()
+    missing = MissingCounts()
+    accounts, mismatches = [], 0
+    for preamble, rows in sections:
+        profile = read_profile(preamble)
+        txns, wrong = _build_transactions(rows, missing, profile.aggregator)
+        if txns:
+            accounts.append(Account(profile, txns))
+            mismatches += wrong
+    return ParsedFile(accounts, missing, mismatches)
+
+
+def _starts_account(preamble: str, sections: list[tuple[str, list[Row]]]) -> bool:
+    if not sections:
+        return True
+    number = find_account_number(preamble)
+    return bool(number) and number != find_account_number(sections[-1][0])
+
+
+def _build_transactions(
+    rows: list[Row], missing: MissingCounts, aggregator: bool = False
+) -> tuple[list[Txn], int]:
+    drafts = [draft for row in rows if (draft := _draft(row, missing))]
+    _apply_reversals(drafts)
+    if _breaks(list(reversed(drafts))) < _breaks(drafts):  # newest first
+        drafts.reverse()
+    _settle_dates(drafts)
+    txns: list[Txn] = []
+    mismatches = 0
+    previous: int | None = None
+    for draft in drafts:
+        if draft.is_marker or draft.amount is None:
+            previous = draft.balance if draft.balance is not None else previous
+            continue
+        amount = _signed_amount(draft, previous)
+        if amount is None:
+            missing.type += 1
+            previous = draft.balance
+            continue
+        if None not in (previous, draft.balance) and previous + amount != draft.balance:  # type: ignore[operator]
+            mismatches += 1
+        txns.append(_transaction(draft, amount, missing, aggregator))
+        previous = draft.balance if draft.balance is not None else _add(previous, amount)
+    return txns, mismatches
+
+
+def _settle_dates(drafts: list[Draft]) -> None:
+    """A row dated after the row below it, whose balance shows that it came first, gets the
+    date of that row. Otherwise sorting by date would break the running balance."""
+    for draft, after in reversed(list(zip(drafts, drafts[1:], strict=False))):
+        if (
+            draft.booking_date > after.booking_date
+            and after.amount
+            and None not in (draft.balance, after.balance)
+            and abs((after.balance or 0) - (draft.balance or 0)) == after.amount
+        ):
+            draft.booking_date = after.booking_date
+
+
+def _apply_reversals(drafts: list[Draft]) -> None:
+    """A "DEBIT" of -500 is money coming back, unless the bank prints a minus on every debit."""
+    debits = [draft for draft in drafts if draft.direction == -1]
+    minus_is_usual = 2 * sum(draft.minus for draft in debits) > len(debits)
+    for draft in drafts:
+        if draft.minus and not (minus_is_usual and draft.direction == -1):
+            draft.direction = -draft.direction
+
+
+def _add(balance: int | None, amount: int) -> int | None:
+    return None if balance is None else balance + amount
+
+
+def _draft(row: Row, missing: MissingCounts) -> Draft | None:
+    value_date = parse_date(row.get("value_date", ""))
+    booking_date = parse_date(row.get("date", "")) or value_date
+    amount, direction = _amount(row)
+    balance = signed_money(row.get("balance", ""))
+    description = row.get("description", "")
+    if booking_date is None:
+        if amount and balance is not None and not re.match(r"\W*(grand )?total", description, re.I):
+            missing.start_date += 1
+        return None
+    is_marker = bool(NOT_A_TRANSACTION.match(description.replace(SPLIT_WORD, "")))
+    if amount is None and not is_marker:
+        missing.amount += 1
+    return Draft(
+        booking_date,
+        value_date,
+        description or row.get("ref", ""),
+        amount,
+        direction,
+        balance,
+        is_marker,
+        bool(re.search(r"\d[T ]\d{1,2}:\d{2}", row.get("date", ""))),
+        bool(row.get("type") and re.match(r"\s*-\s*\d", row.get("amount", ""))),
+    )
+
+
+def _amount(row: Row) -> tuple[int | None, int]:
+    debit, credit = parse_money(row.get("debit", "")), parse_money(row.get("credit", ""))
+    if debit and debit[0]:
+        return debit[0], -1
+    if credit and credit[0]:
+        return credit[0], 1
+    money = parse_money(row.get("amount", ""))
+    if not money or not money[0]:
+        return None, 0
+    return money[0], {"D": -1, "C": 1}.get(_marker(row.get("type", "")) or money[1] or "", 0)
+
+
+def _marker(text: str) -> str | None:
+    """D or C. The end of a long narration can spill into this column and come before the
+    type, as in "ry CREDIT", "D CREDIT" or "9DEBIT", so the last whole word wins."""
+    found = re.findall(r"(debit|credit)\b", text, re.I) or re.findall(
+        r"\b(dr|d|cr|c)\b", text, re.I
+    )
+    return found[-1][0].upper() if found else None
+
+
+def _breaks(drafts: list[Draft]) -> int:
+    """How many neighbouring rows do not add up, read in this order."""
+    pairs = zip(drafts, drafts[1:], strict=False)
+    return sum(
+        1
+        for before, after in pairs
+        if after.amount
+        and before.balance is not None
+        and after.balance is not None
+        and abs(after.balance - before.balance) != after.amount
+    ) + sum(b.booking_date > a.booking_date for b, a in zip(drafts, drafts[1:], strict=False))
+
+
+def _signed_amount(draft: Draft, previous: int | None) -> int | None:
+    assert draft.amount is not None
+    if draft.direction:
+        return draft.direction * draft.amount
+    if previous is None or draft.balance is None:
+        return None
+    change = draft.balance - previous  # no Dr/Cr printed: the balance shows the direction
+    return change if abs(change) == draft.amount else None
+
+
+def join_lines(text: str) -> str:
+    """Undo line wrapping: a line ends at a space, after punctuation, or inside a long word.
+
+    A word that fits on one line is never split, so if the two halves would fit
+    together, there was a space between them.
+    """
+    lines = text.split("\n")
+    width = max(map(len, lines))
+    result = lines[0]
+    for line in lines[1:]:
+        before, after = result.split(" ")[-1], line.split(" ")[0]
+        split_word = result.endswith(("-", "/", ":", "@")) or len(before) + len(after) > width
+        result += line if split_word else f" {line}"
+    return " ".join(result.split())
+
+
+def _transaction(draft: Draft, amount: int, missing: MissingCounts, aggregator: bool) -> Txn:
+    missing.value_date += draft.value_date is None
+    missing.balance += draft.balance is None
+    missing.timestamp += not draft.has_time
+    whole = draft.description.replace(SPLIT_WORD, "")
+    spaced, joined = join_lines(whole), whole.replace("\n", "")
+    # On a bank's own statement CRIF puts a space wherever a line was wrapped.
+    printed = " ".join(draft.description.replace(SPLIT_WORD, " ").split())
+    shown = spaced if aggregator else printed
+    readings = list(dict.fromkeys([shown, spaced, joined]))
+    return Txn(
+        draft.booking_date,
+        draft.value_date,
+        shown,
+        amount,
+        draft.balance,
+        rejoined=spaced,
+        search_text=" | ".join(readings) if len(readings) > 1 else "",
+    )

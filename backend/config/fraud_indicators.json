@@ -1,0 +1,138 @@
+[
+  [
+    "Equal Credit Debit",
+    "Total amount of credit is exactly same as the total amount of debit, or total number of credit transactions is exactly same as the total number of debit transactions - both scenarios are extremely unlikely"
+  ],
+  [
+    "Salary Credit Amount remains unchanged over extended period",
+    "Salary amount usually changes over time, particularly during the tail-end of financial year, due to change of TDS amount"
+  ],
+  [
+    "Amount-Balance Mismatches",
+    "List of dummy transactions added when running balance mismatch occurs"
+  ],
+  [
+    "Cash Deposit On Holidays",
+    "Cash deposit type transactions happening on bank holidays"
+  ],
+  [
+    "Suspicious RTGS Transactions",
+    "RTGS transactions have a minimum amount limit as prescribed by RBI.(Less than 2 Lakhs credit/debit not allowed)"
+  ],
+  [
+    "Suspicious ATM Withdrawals",
+    "ATM Withdrawals having amount not being multiple of 100, or outside the permissible range"
+  ],
+  [
+    "Negative EOD Balance",
+    "End of day bank balance on any day in an Savings account is unlikely to be negative"
+  ],
+  [
+    "Cheque deposit on holidays",
+    "Cheque deposit transactions happening on bank holidays"
+  ],
+  [
+    "Credit Interest not reflecting",
+    "Credit Interest Not Reflecting"
+  ],
+  [
+    "Chq Withdrawal On holiday",
+    "Chq Withdrawals done on holiday"
+  ],
+  [
+    "Imps Debits whose cumulative sum on a day exceeds threshold value",
+    "Imps Debits whose cumulative sum on a day exceeds threshold value (5 lakhs limit per day)"
+  ],
+  [
+    "Majority of transactions in round figures",
+    "Majority of total debit and credit transactions is in round figures"
+  ],
+  [
+    "Upi Transactions Above Threshold",
+    "Upi Debits whose cumulative sum on a day exceeds threshold value"
+  ],
+  [
+    "Account with Low vintage",
+    "Account opening date is available/ fetched and account opening date is less than a year from the generated date of this report"
+  ],
+  [
+    "Immediate big debit after Salary credit",
+    "Withdrawal of big amount of money soon after salary credit may be due to forged salary entries"
+  ],
+  [
+    "Cash Credit Above 50 Percentage",
+    "Sum of cash credit is more than 50% of all transaction either in count or in amount"
+  ],
+  [
+    "Cash deposit higher than maximum salary",
+    "Cash deposit transactions with amount greater than maximum salary"
+  ],
+  [
+    "Irregular Salary Credits",
+    "Salary Credits which are not all months within a narrow date range"
+  ],
+  [
+    "Round figure Tax Payments",
+    "Tax paid amounts are usually not round figures, such as multiple of 100"
+  ],
+  [
+    "Credit followed only by cash withdrawal",
+    "Credit through cheque/NEFT/RTGS/Cash deposit followed by only cash withdrawal, where the credit and debit transaction is more than 20K"
+  ],
+  [
+    "No Transactions in the Expected Range",
+    "Months for which there are no transactions before 5th and after 20th.(No Credit and Debit)"
+  ],
+  [
+    "Only cash transactions",
+    "Maximum transactions involving cash deposit or withdrawals"
+  ],
+  [
+    "Suspicious Salary Credits",
+    "Salary credits on bank holidays and/or round figure credits"
+  ],
+  [
+    "More and frequent Cash Deposits than Salary",
+    "Higher number or amount of cash deposits than salary is an unlikely scenario"
+  ],
+  [
+    "Neft Imps with cheque number",
+    "Suspicious NEFT and IMPS Transactions with cheque numbers"
+  ],
+  [
+    "Atm Cash withdrawal",
+    "All withdrawal through ATM only no cheque entry for debit/credit/RTGS/NEFT"
+  ],
+  [
+    "Low Transactions",
+    "Months for which total number of transactions are less than 5."
+  ],
+  [
+    "Credit EOD Balances",
+    "Credit EOD Balance in OD/CC Account"
+  ],
+  [
+    "Debit EOD Balances",
+    "Debit EOD Balance in Savings/Current Account"
+  ],
+  [
+    "Irregular Transactions",
+    "Credit Transactions less than 20"
+  ],
+  [
+    "Bank statements unlikely to have debit transactions to the employer.",
+    "Bank statements unlikely to have debit transactions to the employer"
+  ],
+  [
+    "Only ATM debits seen in any of the last three months",
+    "Only ATM debits seen in any of the last 3 months"
+  ],
+  [
+    "Salary Xns With Same Narration",
+    "Salary transactions with identical narrations"
+  ],
+  [
+    "Suspicious mode of salary",
+    "Salary txns with mode of payment as IMPS, MPAY or cheque"
+  ]
+]

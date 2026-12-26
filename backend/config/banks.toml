@@ -1,0 +1,27 @@
+# How a bank is recognised in the text above the transaction table:
+# first by IFSC prefix, then by name. "short" is CRIF's name for it in the Excel file.
+[banks]
+"STATE BANK OF INDIA" = { short = "sbi", ifsc = "SBIN", names = ["state bank of india"] }
+"HDFC BANK" = { short = "hdfc", ifsc = "HDFC", names = ["hdfc bank"] }
+"ICICI BANK LIMITED" = { short = "icici", ifsc = "ICIC", names = ["icici bank"] }
+"AXIS BANK" = { short = "axis", ifsc = "UTIB", names = ["axis bank"] }
+"KOTAK MAHINDRA BANK LIMITED" = { short = "kotak", ifsc = "KKBK", names = ["kotak mahindra"] }
+"PUNJAB NATIONAL BANK" = { short = "pnb", ifsc = "PUNB", names = ["punjab national bank"] }
+"BANK OF BARODA" = { short = "baroda", ifsc = "BARB", names = ["bank of baroda"] }
+"CANARA BANK" = { short = "canara", ifsc = "CNRB", names = ["canara bank"] }
+"UNION BANK OF INDIA" = { short = "ubi", ifsc = "UBIN", names = ["union bank of india"] }
+"BANK OF INDIA" = { short = "boi", ifsc = "BKID", names = ["bank of india"] }
+"INDIAN BANK" = { short = "indbnk", ifsc = "IDIB", names = ["indian bank"] }
+"INDIAN OVERSEAS BANK" = { short = "iob", ifsc = "IOBA", names = ["indian overseas bank"] }
+"CENTRAL BANK OF INDIA" = { short = "central", ifsc = "CBIN", names = ["central bank of india"] }
+"UCO BANK" = { ifsc = "UCBA", names = ["uco bank"] }
+"IDBI BANK" = { ifsc = "IBKL", names = ["idbi bank"] }
+"IDFC BANK LIMITED" = { short = "idfc", ifsc = "IDFB", names = ["idfc first"] }
+"INDUSIND BANK" = { short = "indusind", ifsc = "INDB", names = ["indusind bank"] }
+"YES BANK" = { ifsc = "YESB", names = ["yes bank"] }
+"FEDERAL BANK" = { ifsc = "FDRL", names = ["federal bank"] }
+"KARUR VYSYA BANK" = { ifsc = "KVBL", names = ["karur vysya"] }
+"SOUTH INDIAN BANK" = { short = "sib", ifsc = "SIBL", names = ["south indian bank"] }
+"BANDHAN BANK" = { ifsc = "BDBL", names = ["bandhan bank"] }
+"AU SMALL FINANCE BANK" = { ifsc = "AUBL", names = ["au small finance"] }
+"PUNJAB AND SIND BANK" = { ifsc = "PSIB", names = ["punjab and sind bank", "punjab & sind bank"] }

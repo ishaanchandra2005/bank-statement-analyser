@@ -1,0 +1,7 @@
+# Maps each statement parser (its key in the parser registry) to the
+# institution it reads, by FIP ID. An institution shows "parser available"
+# only when its parser is listed here AND is registered in app/pipeline/parsers.
+[parsers]
+sbi = "sbi-fip"
+hdfc = "HDFC-FIP"
+icici = "ICICI-FIP"
