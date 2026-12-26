@@ -323,6 +323,7 @@ def main() -> None:
     parser.add_argument("--fresh", action="store_true", help="forget this run's earlier results")
     parser.add_argument("--redo", action="append", default=[], help="such as status=NEEDS_FIX")
     parser.add_argument("--compare", help="name of an earlier run to compare with")
+    parser.add_argument("--ids", type=Path, help="a file of file IDs: read only these")
     parser.add_argument("--workers", type=int, default=max(1, (mp.cpu_count() or 4) - 2))
     parser.add_argument("--timeout", type=float, default=300.0, help="seconds per file")
     options = parser.parse_args()
@@ -342,6 +343,9 @@ def main() -> None:
     with (data / "s3_statements" / "manifest.csv").open(newline="") as handle:
         manifest = list(csv.DictReader(handle))
     passwords: dict[str, str] = json.loads((data / "s3_passwords.json").read_text())
+    only = set(options.ids.read_text().split()) if options.ids else None
+    if only is not None:
+        manifest = [entry for entry in manifest if entry["file_id"] in only]
     tasks, copies = [], {}
     for entry in sorted(manifest, key=lambda e: -int(e["size"] or 0)):
         file_id = entry["file_id"]
