@@ -1,8 +1,10 @@
 """Compare the app's Excel report with Orchestrator's, cell by cell on every sheet.
 
     uv run python -m scripts.compare_excel data/pdf_analytics_check [--show SHEET] [--name NAME]
+    uv run python -m scripts.compare_excel --links [--group category_training]
 
-Each subfolder holds the uploaded PDFs and orchestrator.xlsx. Sheet names and order, headings,
+Each subfolder holds the uploaded PDFs and orchestrator.xlsx. With --links, the cases are the
+S3 files that scripts.link_orchestrator linked to an Orchestrator result. Sheet names and order, headings,
 rows and every cell are compared. Dates, money, balances and counts must be exactly the same.
 Results go to data/corpus/excel_<NAME>.csv, one line per case, sheet and column.
 
@@ -29,6 +31,7 @@ from app.settings import Settings
 from app.workbook.direct import Source, read_accounts, workbook_of
 
 WORKERS = 6
+UPLOAD_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}_")
 Cells = list[list[Any]]
 
 
@@ -175,6 +178,25 @@ def folder_cases(root: Path, data_dir: Path) -> list[Case]:
     return cases
 
 
+def linked_cases(data_dir: Path, group: str = "") -> list[Case]:
+    """Results that link_orchestrator linked to S3 files, with the files' own names."""
+    with (data_dir / "s3_statements" / "manifest.csv").open(newline="") as handle:
+        manifest = {row["file_id"]: row for row in csv.DictReader(handle)}
+    cases = []
+    with (data_dir / "corpus" / "links.csv").open(newline="") as handle:
+        for link in csv.DictReader(handle):
+            if group and link["group"] != group:
+                continue
+            sources = []
+            for file_id in link["file_ids"].split(";"):
+                entry = manifest[file_id]
+                path = data_dir / "s3_statements" / f"{file_id}.{entry['extension']}"
+                name = UPLOAD_ID.sub("", entry["s3_path"].rsplit("/", 1)[-1])
+                sources.append(Source(path, password_for(path.name, data_dir), name))
+            cases.append(Case(link["result"], Path(link["workbook"]), sources))
+    return cases
+
+
 def _compare(job: tuple[Case, str]) -> Result:
     return compare_case(*job)
 
@@ -240,16 +262,24 @@ def write_results(path: Path, results: list[Result]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare our Excel with Orchestrator's")
-    parser.add_argument("folder", type=Path)
+    parser.add_argument("folder", type=Path, nargs="?")
+    parser.add_argument("--links", action="store_true", help="compare the linked S3 files")
+    parser.add_argument("--group", default="", help="with --links: only this group of results")
     parser.add_argument("--show", default="", help="a sheet whose differing cells to print, masked")
     parser.add_argument("--name", default="", help="name of the result file")
     options = parser.parse_args()
     data = Settings().data_dir
-    cases = folder_cases(options.folder, data)
+    if options.links:
+        cases = linked_cases(data, options.group)
+    elif options.folder:
+        cases = folder_cases(options.folder, data)
+    else:
+        parser.error("give a folder or --links")
     with ProcessPoolExecutor(WORKERS) as pool:
         results = list(pool.map(_compare, [(case, options.show) for case in cases]))
     (data / "corpus").mkdir(exist_ok=True)
-    write_results(data / "corpus" / f"excel_{options.name or options.folder.name}.csv", results)
+    name = options.name or (options.folder.name if options.folder else "links")
+    write_results(data / "corpus" / f"excel_{name}.csv", results)
     print(report(results))
     for result in results:
         for sheet, row, column, ours, theirs in result.examples:

@@ -40,7 +40,7 @@ COLUMNS = [
     "file_id", "source", "status", "cause", "bank", "layout_id", "reader", "fields", "pages",
     "accounts", "rows", "breaks", "dropped_amount", "dropped_type", "dropped_date",
     "missing_value_date", "missing_balance", "checked", "seconds", "duplicate_of", "sha256",
-    "account_hashes", "first_date", "last_date", "headings",
+    "account_hashes", "first_date", "last_date", "account_periods", "headings",
 ]  # fmt: skip
 
 
@@ -101,6 +101,11 @@ def _examine(path: Path, password: str) -> Json:
         "layout_id": layout_id(facts.headings, reader),
         "bank": ";".join(dict.fromkeys(account.profile.bank for account in parsed.accounts)),
         "account_hashes": ";".join(_hashed(a.profile.account_number) for a in parsed.accounts),
+        "account_periods": ";".join(
+            f"{_hashed(a.profile.account_number)}:{a.start}:{a.end}:{len(a.txns)}"
+            for a in parsed.accounts
+            if a.txns
+        ),
     }
     if not txns:
         statement = facts.headings or _has_dated_amounts(path, password)
@@ -150,8 +155,11 @@ def layout_id(headings: list[str], reader: str) -> str:
 
 
 def _hashed(account_number: str) -> str:
-    digits = re.sub(r"\D", "", account_number)
-    return hashlib.sha256(digits.encode()).hexdigest()[:16] if digits else ""
+    """A stand-in for the account number; "masked" when the statement hides part of it."""
+    digits = re.sub(r"\D", "", account_number).lstrip("0")
+    if not digits or re.search(r"[xX*]", account_number):
+        return "masked" if digits else ""
+    return hashlib.sha256(digits.encode()).hexdigest()[:16]
 
 
 def _has_dated_amounts(path: Path, password: str) -> bool:
