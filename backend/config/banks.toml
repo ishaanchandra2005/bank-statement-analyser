@@ -25,3 +25,20 @@
 "BANDHAN BANK" = { ifsc = "BDBL", names = ["bandhan bank"] }
 "AU SMALL FINANCE BANK" = { ifsc = "AUBL", names = ["au small finance"] }
 "PUNJAB AND SIND BANK" = { ifsc = "PSIB", names = ["punjab and sind bank", "punjab & sind bank"] }
+# Banks found in the statements from S3. No Orchestrator result has shown CRIF's name for
+# them yet, so the name is the one in its institution registry, or the bank's registered name.
+"CITY UNION BANK" = { ifsc = "CIUB", names = ["city union bank"] }
+"KARNATAKA BANK LTD" = { ifsc = "KARB", names = ["karnataka bank"] }
+"DBS BANK INDIA LIMITED" = { ifsc = "DBSS", names = ["dbs bank"] }
+"TAMILNAD MERCANTILE BANK LIMITED" = { ifsc = "TMBL", names = ["tamilnad mercantile"] }
+"DCB BANK" = { ifsc = "DCBL", names = ["dcb bank"] }
+"AIRTEL PAYMENTS BANK LIMITED" = { ifsc = "AIRP", names = ["airtel payments bank"] }
+"BANK OF MAHARASHTRA" = { ifsc = "MAHB", names = ["bank of maharashtra"] }
+"TELANGANA GRAMEENA BANK" = { ifsc = "TGRB", names = ["telangana grameena bank"] }
+"ANDHRA PRAGATHI GRAMEENA BANK" = { ifsc = "APGB", names = ["andhra pragathi grameena"] }
+"ANDHRA PRADESH STATE CO-OPERATIVE BANK" = { ifsc = "APBL", names = ["andhra pradesh state co-operative bank", "andhra pradesh state cooperative bank"] }
+"TELANGANA STATE CO-OPERATIVE APEX BANK" = { ifsc = "TSAB", names = ["telangana state co-operative apex bank", "telangana state cooperative apex bank"] }
+"INDIA POST PAYMENTS BANK" = { ifsc = "IPOS", names = ["india post payments bank"] }
+"CSB BANK" = { ifsc = "CSBK", names = ["csb bank", "catholic syrian bank"] }
+"COASTAL LOCAL AREA BANK" = { ifsc = "COAS", names = ["coastal local area bank"] }
+"UTKARSH SMALL FINANCE BANK" = { ifsc = "UTKS", names = ["utkarsh small finance"] }

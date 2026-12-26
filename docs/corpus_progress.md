@@ -36,3 +36,4 @@ One line per change. Numbers are counts of transactions unless stated.
 - Check after fixes 3-7: tests 188 pass; Pdf Analytics set unchanged (79.76% of all cells,
   Transactions 82.82%); Account Aggregator set 223,472 of 223,480 rows on date+amount+balance
   (the 8 are as before); 251 sample files: 17 more VERIFIED, none that was VERIFIED got worse.
+- Fix 8 (UNKNOWN_BANK, about 150 files): 15 banks added to config/banks.toml by their IFSC code (City Union, Karnataka, DBS, Tamilnad Mercantile, DCB, Airtel Payments, Maharashtra and others).

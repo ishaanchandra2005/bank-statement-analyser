@@ -580,3 +580,15 @@ def test_a_page_whose_grid_lacks_the_first_column_lines_is_still_read_as_a_grid(
     assert [txn.amount for txn in account.txns] == [1000 * n for n in range(1, 7)]
     assert (parsed.mismatches, parsed.facts.checked) == (0, 5)
     assert set(parsed.facts.readers) == {"grid"}
+
+
+def test_banks_added_for_the_statements_from_s3_are_known_by_code_and_by_name() -> None:
+    from app.pipeline.parsers.profile import read_profile
+
+    assert read_profile("IFSC Code: CIUB0000123").bank == "CITY UNION BANK"
+    assert read_profile("IFSC : KARB0000456").bank == "KARNATAKA BANK LTD"
+    assert read_profile("Tamilnad Mercantile Bank Ltd\nStatement").bank == (
+        "TAMILNAD MERCANTILE BANK LIMITED"
+    )
+    assert read_profile("Bank of Maharashtra").bank == "BANK OF MAHARASHTRA"
+    assert read_profile("some other lender").bank == "UNKNOWN BANK"
