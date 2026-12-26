@@ -4,7 +4,9 @@
     uv run python -m scripts.compare_excel --links [--group category_training]
 
 Each subfolder holds the uploaded PDFs and orchestrator.xlsx. With --links, the cases are the
-S3 files that scripts.link_orchestrator linked to an Orchestrator result. Sheet names and order, headings,
+S3 files that scripts.link_orchestrator linked to an Orchestrator result.
+
+Sheet names and order, headings,
 rows and every cell are compared. Dates, money, balances and counts must be exactly the same.
 Results go to data/corpus/excel_<NAME>.csv, one line per case, sheet and column.
 
