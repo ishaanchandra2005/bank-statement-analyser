@@ -329,25 +329,33 @@ def download(s3: Any, entry: Entry, folder: Path) -> None:
     """Sets the entry's status: DOWNLOADED or the reason it failed."""
     target = folder / f"{entry.file_id}.{entry.extension}"
     partial = target.with_suffix(target.suffix + ".part")
+    # The database shows some spaces of a name as no-break spaces; S3 has the plain space.
+    for key in dict.fromkeys([entry.s3_path, entry.s3_path.replace("\u00a0", " ")]):
+        if _fetch(s3, key, entry, partial):
+            partial.replace(target)
+            entry.size, entry.sha256 = target.stat().st_size, sha256_of(target)
+            entry.status = "EMPTY_FILE" if entry.size == 0 else DOWNLOADED
+            return
+    partial.unlink(missing_ok=True)
+
+
+def _fetch(s3: Any, key: str, entry: Entry, partial: Path) -> bool:
     for attempt in range(ATTEMPTS):
         entry.attempts += 1
         try:
-            s3.download_file(BUCKET, entry.s3_path, str(partial))
+            s3.download_file(BUCKET, key, str(partial))
         except ClientError as error:
             code = str(error.response.get("Error", {}).get("Code", "Unknown"))
             reason = {"404": "NOT_IN_S3", "NoSuchKey": "NOT_IN_S3", "403": "ACCESS_DENIED"}
             entry.status = reason.get(code, f"S3_{code}")
             if code in ("404", "NoSuchKey", "403", "AccessDenied"):
-                break
+                return False  # trying again would not help
         except (BotoCoreError, OSError) as error:
             entry.status = f"FAILED_{type(error).__name__}"
         else:
-            partial.replace(target)
-            entry.size, entry.sha256 = target.stat().st_size, sha256_of(target)
-            entry.status = "EMPTY_FILE" if entry.size == 0 else DOWNLOADED
-            return
+            return True
         time.sleep(2**attempt)
-    partial.unlink(missing_ok=True)
+    return False
 
 
 def mark_duplicates(entries: list[Entry]) -> None:

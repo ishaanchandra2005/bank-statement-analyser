@@ -76,7 +76,8 @@ def _build_transactions(
     _apply_reversals(drafts)
     if _breaks(list(reversed(drafts))) < _breaks(drafts):  # newest first
         drafts.reverse()
-    _settle_dates(drafts)
+    if not aggregator:  # CRIF keeps the printed dates of Account Aggregator statements
+        _settle_dates(drafts)
     txns: list[Txn] = []
     mismatches = 0
     previous: int | None = None

@@ -344,3 +344,19 @@ def test_a_wrapped_word_is_shown_as_crif_shows_it(aggregator: bool, shown: str) 
     row = {"date": "01/02/2026", "description": f"UPI/DR/KK{SPLIT_WORD}BK/X", "debit": "10.00"}
     ((txn,), _) = _build_transactions([row], MissingCounts(), aggregator)
     assert (txn.description, txn.rejoined) == (shown, "UPI/DR/KKBK/X")
+
+
+def test_printed_dates_are_kept_on_account_aggregator_statements() -> None:
+    """A row dated after the next one takes that row's date, but only on a bank's own PDF."""
+    rows = [
+        {"date": "03/01/2026", "description": "A", "credit": "100.00", "balance": "100.00"},
+        {"date": "02/01/2026", "description": "B", "credit": "50.00", "balance": "150.00"},
+        {"date": "04/01/2026", "description": "C", "debit": "50.00", "balance": "100.00"},
+    ]
+
+    def dates(aggregator: bool) -> list[int]:
+        txns = _build_transactions([dict(row) for row in rows], MissingCounts(), aggregator)[0]
+        return [txn.booking_date.day for txn in txns]
+
+    assert dates(aggregator=False) == [2, 2, 4]
+    assert dates(aggregator=True) == [3, 2, 4]

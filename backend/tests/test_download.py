@@ -105,3 +105,12 @@ def test_the_password_file_is_private(tmp_path: Path) -> None:
     dl.write_private(path, {"id": "pw"})
     assert path.stat().st_mode & 0o777 == 0o600
     assert json.loads(path.read_text()) == {"id": "pw"}
+
+
+def test_a_no_break_space_in_the_path_is_tried_as_a_plain_space(tmp_path: Path) -> None:
+    listing = dl.Listing()
+    shown = "surveys/2026/01/02/77777777-2222-3333-4444-555555555555_a\u00a0b.pdf"
+    dl.add_row(listing, 1, "70", {"statement": [_upload(shown)]})
+    (entry,) = listing.entries.values()
+    dl.download(FakeS3({shown.replace("\u00a0", " "): b"%PDF"}), entry, tmp_path)
+    assert (entry.status, entry.attempts) == (dl.DOWNLOADED, 2)
