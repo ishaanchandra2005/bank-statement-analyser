@@ -3,7 +3,8 @@
 from app.enums import ErrorReason, FileStatus, ScanPolicy, SubStatus
 from app.models import AnalysisRequest, StatementFile
 from app.pipeline.errors import StageFailed
-from app.pipeline.pdf_inspection import PdfInspection, inspect_pdf, password_in_name
+from app.pipeline.passwords import password_for
+from app.pipeline.pdf_inspection import PdfInspection, inspect_pdf
 from app.schemas import RequestConfig
 from app.settings import Settings
 
@@ -28,7 +29,7 @@ SKIPPED_SCAN_SUMMARY = (
 
 def validate_files(request: AnalysisRequest, settings: Settings) -> None:
     for file in request.files:
-        password = password_in_name(file.original_name)
+        password = password_for(file.original_name, settings.data_dir)
         _apply_inspection(file, inspect_pdf(settings.upload_dir / file.stored_path, password))
     policy = RequestConfig.model_validate(request.config).scan_policy
     if policy is ScanPolicy.REJECT_IF_ALL:

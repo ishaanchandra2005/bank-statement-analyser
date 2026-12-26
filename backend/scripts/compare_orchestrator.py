@@ -157,7 +157,7 @@ def main() -> None:
         print(f"  {bank or '(only in Orchestrator)':40}{good} of {count} the same")
     for line in lines:
         if line["result"] != "SAME":
-            print(line["trackingId"][:8], line["account"][-24:], *list(line.values())[2:])
+            print(line["trackingId"][:8], *list(line.values())[2:])
 
 
 if __name__ == "__main__":

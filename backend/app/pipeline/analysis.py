@@ -13,7 +13,8 @@ from app.pipeline.categorize import categorize
 from app.pipeline.errors import StageFailed
 from app.pipeline.narration import LOAN_DISBURSAL, additional_information, party_name
 from app.pipeline.parsers.parser import parse_statement
-from app.pipeline.pdf_inspection import made_by_other_software, password_in_name
+from app.pipeline.passwords import password_for
+from app.pipeline.pdf_inspection import made_by_other_software
 from app.pipeline.statement import Account, MissingCounts, ParsedFile, Txn
 from app.schemas import RequestConfig
 from app.services.masking import mask_number
@@ -46,7 +47,7 @@ def analyze_statements(request: AnalysisRequest, settings: Settings) -> None:
 
 def _extract(file: StatementFile, settings: Settings) -> ParsedFile:
     parsed = parse_statement(
-        settings.upload_dir / file.stored_path, password_in_name(file.original_name)
+        settings.upload_dir / file.stored_path, password_for(file.original_name, settings.data_dir)
     )
     _record_missing(file, parsed.missing)
     if not parsed.accounts:
@@ -74,7 +75,8 @@ def _file_facts(file: StatementFile, settings: Settings) -> dict[str, Any]:
         "name": file.original_name,
         "pages": file.page_count,
         "suspiciousAuthor": made_by_other_software(
-            settings.upload_dir / file.stored_path, password_in_name(file.original_name)
+            settings.upload_dir / file.stored_path,
+            password_for(file.original_name, settings.data_dir),
         ),
     }
 

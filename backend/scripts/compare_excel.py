@@ -3,7 +3,7 @@
 uv run --with openpyxl python -m scripts.compare_excel data/pdf_analytics_check [--show]
 
 Each subfolder holds the uploaded PDFs and orchestrator.xlsx. Prints counts only, unless --show
-is given, which prints the first differing rows.
+is given, which prints the first differing rows with letters as a and digits as 9.
 """
 
 import re
@@ -64,6 +64,11 @@ def ours(folder: Path) -> tuple[list[tuple[Any, ...]], str]:
     ], "\n   ".join(notes)
 
 
+def masked(row: tuple[Any, ...]) -> str:
+    """Letters as "a" and digits as "9", so that the shape shows but nothing of the customer."""
+    return re.sub(r"[^\W\d_]", "a", re.sub(r"\d", "9", str(row)))
+
+
 def check(folder: Path) -> str:
     left, note = ours(folder)
     right = orchestrator(folder)
@@ -77,8 +82,8 @@ def check(folder: Path) -> str:
     )
     if "--show" in sys.argv:
         a, b = Counter(left), Counter(right)
-        text += "".join(f"\n   ours  {r}" for r in list((a - b).elements())[:8])
-        text += "".join(f"\n   orch  {r}" for r in list((b - a).elements())[:8])
+        text += "".join(f"\n   ours  {masked(r)}" for r in list((a - b).elements())[:8])
+        text += "".join(f"\n   orch  {masked(r)}" for r in list((b - a).elements())[:8])
     return text
 
 
