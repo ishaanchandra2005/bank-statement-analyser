@@ -5,6 +5,7 @@ from pathlib import Path
 
 from scripts import run_corpus as rc
 from scripts.generate_statements import make_entries, make_statement
+from tests.pdfs import make_pdf
 
 
 def _result(**changes: int | str) -> rc.Json:
@@ -39,7 +40,10 @@ def test_files_are_read_in_workers_and_bad_ones_do_not_stop_the_run(tmp_path: Pa
     good.write_bytes(make_statement("sbi", make_entries()))
     bad.write_bytes(b"not a pdf at all")
     photo.write_bytes(b"\xff\xd8\xff\xe0 pretend photo")
-    tasks = [(path.stem, str(path), "") for path in (good, bad, photo)]
+    scan, locked = tmp_path / "scan.pdf", tmp_path / "locked.pdf"
+    scan.write_bytes(make_pdf("ss"))
+    locked.write_bytes(make_pdf("t", password="secret"))
+    tasks = [(path.stem, str(path), "") for path in (good, bad, photo, scan, locked)]
     results = dict(rc.run_all(tasks, workers=2, limit=120))
     assert results["good"]["status"] == rc.VERIFIED
     assert results["good"]["rows"] == len(make_entries())
@@ -47,6 +51,11 @@ def test_files_are_read_in_workers_and_bad_ones_do_not_stop_the_run(tmp_path: Pa
     assert len(results["good"]["layout_id"]) == 8
     assert (results["bad"]["status"], results["bad"]["cause"]) == (rc.CORRUPT, "NOT_PDF")
     assert (results["photo"]["status"], results["photo"]["cause"]) == (rc.SCANNED, "IMAGE")
+    assert (results["scan"]["status"], results["scan"]["pages"]) == (rc.SCANNED, 2)
+    assert (results["locked"]["status"], results["locked"]["cause"]) == (
+        rc.WRONG_PASSWORD,
+        "NONE_GIVEN",
+    )
 
 
 def test_a_file_over_the_time_limit_is_a_timeout(tmp_path: Path) -> None:

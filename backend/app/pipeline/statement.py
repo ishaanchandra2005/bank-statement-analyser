@@ -88,6 +88,8 @@ class Facts:
     readers: list[str] = field(default_factory=list)  # per page: grid, words, centred or none
     headings: list[str] = field(default_factory=list)  # the first table heading, as printed
     characters: int = 0
+    text_pages: int = 0  # pages with text that can be read
+    image_pages: int = 0  # pages that are only a picture
     checked: int = 0  # rows whose balance could be compared with the row before
     wrong_figures: list[str] | None = None  # printed totals that differ; None if none to compare
 

@@ -11,6 +11,7 @@ from app.pipeline.parsers.profile import find_account_number, read_profile
 from app.pipeline.parsers.summary import disagreements, is_summary_line, printed_figures
 from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
 from app.pipeline.parsers.values import parse_date, parse_money, signed_money
+from app.pipeline.pdf_inspection import MIN_TEXT_CHARS
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
 PAGE = "page"  # a row's page number, kept beside its columns
@@ -44,6 +45,10 @@ def read_sections(
     with pdfplumber.open(path, password=password) as pdf:
         for page in pdf.pages:
             result = read_page(page, memory)
+            if sum(1 for char in page.chars if char["text"].strip()) >= MIN_TEXT_CHARS:
+                memory.text_pages += 1
+            elif page.images:
+                memory.image_pages += 1
             readers.append(result.reader if result.rows else "none")
             for row in result.rows:
                 row[PAGE] = str(page.page_number)
@@ -61,7 +66,7 @@ def read_sections(
 def parse_statement(path: Path, password: str = "") -> ParsedFile:
     sections, memory, readers = read_sections(path, password)
     missing = MissingCounts()
-    facts = Facts(readers, memory.heading, memory.characters)
+    facts = Facts(readers, memory.heading, memory.characters, memory.text_pages, memory.image_pages)
     accounts, mismatches = [], 0
     for preamble, rows in sections:
         profile = read_profile(preamble)

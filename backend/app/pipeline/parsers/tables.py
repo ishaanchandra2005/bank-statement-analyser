@@ -64,6 +64,8 @@ class Memory:
     heading: list[str] = field(default_factory=list)  # the first heading, as printed
     summary: list[str] = field(default_factory=list)  # lines with a printed balance or total
     characters: int = 0
+    text_pages: int = 0
+    image_pages: int = 0
 
 
 def read_page(page: Any, memory: Memory) -> PageRows:

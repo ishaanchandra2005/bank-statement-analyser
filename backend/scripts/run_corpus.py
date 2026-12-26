@@ -61,31 +61,35 @@ def examine(path: str, password: str) -> Json:
 
 
 def _examine(path: Path, password: str) -> Json:
+    import pdfplumber
+
     from app.enums import ErrorReason
     from app.pipeline.parsers.parser import parse_statement
-    from app.pipeline.pdf_inspection import inspect_pdf
+    from app.pipeline.pdf_inspection import _is_password_error, _problem
 
     start = path.read_bytes()[:1024]
     if b"%PDF" not in start:
         image = start[:3] == b"\xff\xd8\xff" or start[:4] == b"\x89PNG"
         return {"status": SCANNED if image else CORRUPT, "cause": "IMAGE" if image else "NOT_PDF"}
-    inspection = inspect_pdf(path, password)
-    known = {
-        ErrorReason.PASSWORD_PROTECTED: (WRONG_PASSWORD, "HAS_ONE" if password else "NONE_GIVEN"),
-        ErrorReason.UNREADABLE_PDF: (CORRUPT, "UNREADABLE"),
-        ErrorReason.EMPTY_PDF: (CORRUPT, "NO_TEXT_NO_IMAGES"),
-        ErrorReason.SCANNED_PDF: (SCANNED, "IMAGE_ONLY_PAGES"),
-    }
-    if inspection.problem in known:
-        status, cause = known[inspection.problem]
-        return {"status": status, "cause": cause, "pages": inspection.page_count or 0}
+    try:
+        with pdfplumber.open(path, password=password) as pdf:
+            pages = len(pdf.pages)
+    except Exception as error:  # pdfminer raises many unrelated types on malformed files
+        if _is_password_error(error):
+            return {"status": WRONG_PASSWORD, "cause": "HAS_ONE" if password else "NONE_GIVEN"}
+        return {"status": CORRUPT, "cause": "UNREADABLE"}
     parsed = parse_statement(path, password)
     facts, missing = parsed.facts, parsed.missing
+    problem = _problem(pages, facts.text_pages, facts.image_pages)
+    if problem is ErrorReason.SCANNED_PDF:
+        return {"status": SCANNED, "cause": "IMAGE_ONLY_PAGES", "pages": pages}
+    if problem is ErrorReason.EMPTY_PDF:
+        return {"status": CORRUPT, "cause": "NO_TEXT_NO_IMAGES", "pages": pages}
     txns = [txn for account in parsed.accounts for txn in account.txns]
     readers = Counter(reader for reader in facts.readers if reader != "none")
     reader = readers.most_common(1)[0][0] if readers else "none"
     result: Json = {
-        "pages": inspection.page_count or 0,
+        "pages": pages,
         "accounts": len(parsed.accounts),
         "rows": len(txns),
         "breaks": parsed.mismatches,
