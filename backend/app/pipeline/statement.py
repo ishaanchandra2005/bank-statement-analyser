@@ -92,6 +92,8 @@ class Facts:
     image_pages: int = 0  # pages that are only a picture
     dates_from_neighbours: int = 0  # rows without a printed date, dated by the row before
     uncertain_dates: int = 0  # of those, the rows whose neighbours have different dates
+    out_of_order: int = 0  # rows whose balances follow only in another order than printed
+    overdrawn_unsigned: int = 0  # balances below zero that are printed without a sign
     checked: int = 0  # rows whose balance could be compared with the row before
     wrong_figures: list[str] | None = None  # printed totals that differ; None if none to compare
 

@@ -3,11 +3,12 @@
 import re
 from dataclasses import dataclass
 from datetime import date
+from itertools import pairwise, permutations
 from pathlib import Path
 
 import pdfplumber
 
-from app.pipeline.parsers.profile import find_account_number, read_profile
+from app.pipeline.parsers.profile import find_account_number, read_profile, statement_period
 from app.pipeline.parsers.summary import disagreements, is_summary_line, printed_figures
 from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
 from app.pipeline.parsers.values import parse_date, parse_money, rounding_slack, signed_money
@@ -15,6 +16,10 @@ from app.pipeline.pdf_inspection import MIN_TEXT_CHARS
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
 PAGE = "page"  # a row's page number, kept beside its columns
+NEW_STATEMENT = "new statement"  # a row that only marks where a further statement begins
+Step = tuple[int | None, int, int | None]  # the balance before a row, its amount, its balance
+DECIMALS = re.compile(r"\d\.\d{2}(?!\d)")
+TOTALS = re.compile(r"\W*(grand |sub ?|page )?totals?\W*", re.I)
 
 NOT_A_TRANSACTION = re.compile(
     r"^\W*(opening bal|closing bal|balance b/?f|b/?f\b|brought forward|carried forward|c/?f\b)",
@@ -32,9 +37,10 @@ class Draft:
     balance: int | None
     is_marker: bool  # an opening or closing balance line
     has_time: bool
-    minus: bool  # Dr or Cr is printed, and the amount also has a minus sign
+    minus: bool  # the amount has a minus sign although its column or Dr/Cr gives the direction
     slack: int = 0  # paise that the amount may be off, as it is printed rounded
     undated: bool = False  # no date is printed; it has the date of the row before
+    starts_statement: bool = False  # the first row of a further statement in the same file
 
 
 def read_sections(
@@ -44,6 +50,7 @@ def read_sections(
     sections: list[tuple[str, list[Row]]] = []
     memory = Memory()
     readers: list[str] = []
+    periods: list[tuple[date, date]] = []  # of the statements of the account being read
     with pdfplumber.open(path, password=password) as pdf:
         for page in pdf.pages:
             result = read_page(page, memory)
@@ -52,15 +59,23 @@ def read_sections(
             elif page.images:
                 memory.image_pages += 1
             readers.append(result.reader if result.rows else "none")
-            for row in result.rows:
+            for row in [*result.before, *result.rows]:
                 row[PAGE] = str(page.page_number)
+            if sections:
+                sections[-1][1].extend(result.before)
             if result.preamble is not None and _starts_account(result.preamble, sections):
                 sections.append((result.preamble, []))
+                periods = []
+            if result.preamble is not None and _starts_statement(result.preamble, periods):
+                sections[-1][1].append({NEW_STATEMENT: "1"})
             if result.carried and sections and sections[-1][1]:
                 last = sections[-1][1][-1]
                 last["description"] = f"{last.get('description', '')}\n{result.carried}"
             if sections:
-                sections[-1][1].extend(result.rows)
+                rows = sections[-1][1]
+                if rows and result.rows and _is_cut_date(rows[-1], result.rows[0]):
+                    rows[-1]["date"] += result.rows.pop(0)["date"]
+                rows.extend(result.rows)
             page.close()
     return sections, memory, readers
 
@@ -71,6 +86,7 @@ def parse_statement(path: Path, password: str = "") -> ParsedFile:
     facts = Facts(readers, memory.heading, memory.characters, memory.text_pages, memory.image_pages)
     accounts, mismatches = [], 0
     for preamble, rows in sections:
+        memory.summary += _totals_lines(rows)
         profile = read_profile(preamble)
         txns, wrong = _build_transactions(rows, missing, profile.aggregator, facts)
         if txns:
@@ -81,6 +97,41 @@ def parse_statement(path: Path, password: str = "") -> ParsedFile:
     return ParsedFile(accounts, missing, mismatches, facts)
 
 
+def _is_cut_date(last: Row, first: Row) -> bool:
+    """Whether a wrapped date is cut by the end of the page: "2026-" is the date of the last row
+    and "03-12" stands alone at the top of the next page."""
+    start, rest = last.get("date", "").strip(), first.get("date", "").strip()
+    alone = {name for name, text in first.items() if text.strip()} <= {"date", PAGE}
+    return bool(
+        alone
+        and re.fullmatch(r"\d{1,4}[-/.](\d{1,2}[-/.])?", start)
+        and re.fullmatch(r"[\d\-/.]{2,8}", rest)
+        and parse_date(start + rest)
+    )
+
+
+def _is_totals(row: Row) -> bool:
+    return any(TOTALS.fullmatch(text) for name, text in row.items() if name != PAGE)
+
+
+def _totals_lines(rows: list[Row]) -> list[str]:
+    """The totals printed in a row of the table itself, as lines to check the rows against:
+    a row without a date that is called "Total", or that has an amount under withdrawals and
+    one under deposits, which no transaction has."""
+    lines = []
+    for row in rows:
+        if parse_date(row.get("date", "")):
+            continue
+        both = all(DECIMALS.search(row.get(name, "")) for name in ("debit", "credit"))
+        if _is_totals(row) or both and not row.get("balance", "").strip():
+            lines += [
+                f"{label} {row[name]}"
+                for name, label in (("debit", "Total Debits"), ("credit", "Total Credits"))
+                if DECIMALS.search(row.get(name, "")) and parse_money(row[name])
+            ]
+    return lines
+
+
 def _starts_account(preamble: str, sections: list[tuple[str, list[Row]]]) -> bool:
     if not sections:
         return True
@@ -88,12 +139,26 @@ def _starts_account(preamble: str, sections: list[tuple[str, list[Row]]]) -> boo
     return bool(number) and number != find_account_number(sections[-1][0])
 
 
+def _starts_statement(preamble: str, periods: list[tuple[date, date]]) -> bool:
+    """Whether the text above a table begins another statement of the same account: a file
+    can hold several, each with its own period, and the balance does not run on between them."""
+    period = statement_period(preamble)
+    if not period or period in periods:
+        return False
+    periods.append(period)
+    return len(periods) > 1
+
+
 def _build_transactions(
     rows: list[Row], missing: MissingCounts, aggregator: bool = False, facts: Facts | None = None
 ) -> tuple[list[Txn], int]:
     drafts: list[Draft] = []
+    fresh = False
     for row in rows:
-        if draft := _draft(row, missing, drafts[-1] if drafts else None):
+        if NEW_STATEMENT in row:
+            fresh = True
+        elif draft := _draft(row, missing, drafts[-1] if drafts else None):
+            draft.starts_statement, fresh = fresh, False
             drafts.append(draft)
     # Amounts are rounded only where the statement prints every one of them that way.
     if len({draft.slack for draft in drafts if draft.amount is not None}) != 1:
@@ -109,25 +174,87 @@ def _build_transactions(
     txns: list[Txn] = []
     mismatches = 0
     previous: int | None = None
-    for draft in drafts:
+    steps: list[Step] = []
+    for index, draft in enumerate(drafts):
         if draft.is_marker or draft.amount is None:
             previous = draft.balance if draft.balance is not None else previous
             continue
+        if draft.starts_statement and draft.direction and previous is not None:
+            if draft.balance is None or previous + draft.direction * draft.amount != draft.balance:
+                previous = None  # the statement before ended earlier, or this one is older
         amount = _signed_amount(draft, previous)
         if amount is None:
             missing.type += 1
             previous = draft.balance
             continue
         if previous is not None and draft.balance is not None:
+            # An overdrawn balance printed without its sign: the amount shows it is below zero,
+            # and the row after it goes on from there.
+            below = draft.direction and draft.balance > 0 and previous + amount == -draft.balance
+            if below and _goes_on_from(-draft.balance, drafts[index + 1 :]):
+                draft.balance = -draft.balance
+                if facts:
+                    facts.overdrawn_unsigned += 1
             change = draft.balance - previous
             if amount != change and abs(change - amount) <= draft.slack:
                 amount = change  # printed rounded: the balances show the amount to the paisa
             mismatches += amount != change
             if facts:
                 facts.checked += 1
+        steps.append((previous, amount, draft.balance))
         txns.append(_transaction(draft, amount, missing, aggregator))
         previous = draft.balance if draft.balance is not None else _add(previous, amount)
-    return txns, mismatches
+    explained, moved = _printed_out_of_order(steps) if mismatches else (0, 0)
+    if facts:
+        facts.out_of_order += moved
+    return txns, mismatches - explained
+
+
+def _goes_on_from(balance: int, later: list[Draft]) -> bool:
+    """Whether the next transaction follows from this balance, to one below zero or above."""
+    after = next((draft for draft in later if not draft.is_marker and draft.amount), None)
+    if after is None or after.balance is None or not after.direction or after.amount is None:
+        return False
+    return abs(after.balance) == abs(balance + after.direction * after.amount)
+
+
+def _printed_out_of_order(steps: list[Step]) -> tuple[int, int]:
+    """Breaks that are only the order of printing: a few neighbouring rows which, taken in
+    another order, each give the balance printed beside them and lead on to the next row.
+    Returns the number of such breaks and of the rows concerned. The rows stay as printed."""
+    broken = [
+        before is not None and balance is not None and before + amount != balance
+        for before, amount, balance in steps
+    ]
+    explained = moved = index = 0
+    while index < len(steps):
+        size = _window(steps, index) if broken[index] else 0
+        if size:
+            explained += sum(broken[index : index + size + 1])
+            moved += size
+        index += size + 1 if size else 1
+    return explained, moved
+
+
+def _window(steps: list[Step], start: int) -> int:
+    """How many rows from this one on have to be put in another order for the balances to
+    follow; 0 if no order of up to five rows does it."""
+    for size in range(2, 6):
+        rows, after = steps[start : start + size], steps[start + size : start + size + 1]
+        if len(rows) < size:
+            return 0
+        unbroken = all(row[0] == above[2] for above, row in pairwise([*rows, *after]))
+        if not unbroken or any(row[2] is None for row in [*rows, *after]):
+            continue
+        for order in permutations(rows):
+            chain = [rows[0][0], *(row[2] for row in order)]
+            follows = all(
+                before is not None and before + row[1] == row[2]
+                for before, row in zip(chain, [*order, *after], strict=False)
+            )
+            if follows:
+                return size
+    return 0
 
 
 def _count_undated(drafts: list[Draft], facts: Facts) -> None:
@@ -153,7 +280,8 @@ def _settle_dates(drafts: list[Draft]) -> None:
 
 
 def _apply_reversals(drafts: list[Draft]) -> None:
-    """A "DEBIT" of -500 is money coming back, unless the bank prints a minus on every debit."""
+    """A "DEBIT" of -500, or -500 in the withdrawals column, is money coming back, unless the
+    bank prints a minus on every debit."""
     debits = [draft for draft in drafts if draft.direction == -1]
     minus_is_usual = 2 * sum(draft.minus for draft in debits) > len(debits)
     for draft in drafts:
@@ -173,8 +301,10 @@ def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Dra
     description = row.get("description", "")
     undated = booking_date is None
     if booking_date is None:
-        totals = re.match(r"\W*(grand )?total", description, re.I) or any(
-            is_summary_line(text) for text in row.values()
+        totals = (
+            re.match(r"\W*(grand )?total", description, re.I)
+            or _is_totals(row)
+            or any(is_summary_line(text) for text in row.values())
         )
         if not amount or balance is None or totals:
             return None
@@ -196,7 +326,11 @@ def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Dra
         balance,
         is_marker,
         bool(re.search(r"\d[T ]\d{1,2}:\d{2}", row.get("date", ""))),
-        bool(row.get("type") and re.match(r"\s*-\s*\d", row.get("amount", ""))),
+        bool(
+            re.match(r"\s*-\s*\d", row.get("amount", ""))
+            if row.get("type")
+            else re.match(r"\s*-\s*\d", row.get("debit") or row.get("credit") or "")
+        ),
         rounding_slack(row.get("debit") or row.get("credit") or row.get("amount") or ""),
         undated,
     )
@@ -204,6 +338,14 @@ def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Dra
 
 def _amount(row: Row) -> tuple[int | None, int]:
     debit, credit = parse_money(row.get("debit", "")), parse_money(row.get("credit", ""))
+    if debit and credit and debit[0] and credit[0]:
+        # Something from the column beside them, such as a branch code, has strayed into one
+        # of the two: the amount is the one printed with paise.
+        whole = [not DECIMALS.search(row.get(name, "")) for name in ("debit", "credit")]
+        if whole == [True, False]:
+            debit = None
+        elif whole == [False, True]:
+            credit = None
     if debit and debit[0]:
         return debit[0], -1
     if credit and credit[0]:

@@ -13,7 +13,12 @@ LABELS = {
     "credits": r"total\s+(?:credits?|deposits?|cr)\b\.?(?:\s+amount)?",
 }
 LABEL = re.compile("|".join(f"(?P<{name}>{pattern})" for name, pattern in LABELS.items()), re.I)
-FIGURE = re.compile(r"[-+]?\(?\d[\d,]*\.\d{2}\)?-?(?:\s?\(?(?:cr|dr)\b\.?\)?)?", re.I)
+# "Dr" before "count" or "amount" begins the next label ("Dr Count : 12"); it is not a sign.
+FIGURE = re.compile(
+    r"[-+]?\(?\d[\d,]*\.\d{2}\)?-?"
+    r"(?:\s?\(?(?:cr|dr)\b\.?\)?(?!\s*(?:count|amount|total|txns?|transactions?)\b))?",
+    re.I,
+)
 
 
 def is_summary_line(text: str) -> bool:
@@ -46,14 +51,18 @@ def disagreements(txns: list[Txn], figures: dict[str, list[int]]) -> list[str] |
         "debits": -sum(txn.amount for txn in txns if txn.amount < 0),
         "credits": sum(txn.amount for txn in txns if txn.amount > 0),
     }
-    compared, wrong = 0, []
+    compared, wrong = [], []
     for label, printed in figures.items():
         value = read[label]
         if value is None:
             continue
-        compared += 1
+        compared.append(label)
         totals = label in ("debits", "credits")
         options = {abs(item) for item in printed} if totals else set(printed)
         if value not in options and not (totals and value == sum(map(abs, printed))):
             wrong.append(label)
+    # The printed opening balance and both totals prove the last balance that was read; a
+    # closing balance that differs from it then contradicts the statement's own totals.
+    if wrong == ["closing"] and {"opening", "debits", "credits"} <= set(compared):
+        return []
     return wrong if compared else None

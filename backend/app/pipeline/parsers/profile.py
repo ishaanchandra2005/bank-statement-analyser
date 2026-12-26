@@ -2,6 +2,7 @@
 
 import re
 import tomllib
+from datetime import date
 from functools import lru_cache
 
 from app.pipeline.parsers.values import DATE_PATTERN, parse_date
@@ -81,13 +82,18 @@ def read_profile(text: str) -> Profile:
     return profile
 
 
-def _from_text(text: str) -> Profile:
-    own = BRANCH_CONTACT.sub("", text)  # the branch's phone and email are not the customer's
-    ifsc = _find(IFSC, text)
+def statement_period(text: str) -> tuple[date, date] | None:
+    """The period that the text above a table gives for the statement."""
     period = PERIOD.search(text)
     start, end = (
         (parse_date(period.group(1)), parse_date(period.group(2))) if period else (None, None)
     )
+    return (start, end) if start and end and start <= end else None
+
+
+def _from_text(text: str) -> Profile:
+    own = BRANCH_CONTACT.sub("", text)  # the branch's phone and email are not the customer's
+    ifsc = _find(IFSC, text)
     return Profile(
         bank=_bank(ifsc, text),
         account_number=find_account_number(text),
@@ -100,7 +106,7 @@ def _from_text(text: str) -> Profile:
         pan=_find(PAN, text),
         ifsc=ifsc,
         opening_date=_labelled_date(r"(?:a/?c|account) open(?:ing)?(?: date)?", text),
-        period=(start, end) if start and end and start <= end else None,
+        period=statement_period(text),
     )
 
 

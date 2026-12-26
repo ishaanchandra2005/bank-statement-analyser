@@ -21,6 +21,7 @@ import re
 import time
 import traceback
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from multiprocessing.connection import Connection, wait
 from pathlib import Path
@@ -40,8 +41,8 @@ COLUMNS = [
     "file_id", "source", "status", "cause", "bank", "layout_id", "reader", "fields", "pages",
     "accounts", "rows", "breaks", "dropped_amount", "dropped_type", "dropped_date",
     "missing_value_date", "missing_balance", "checked", "dates_from_neighbours",
-    "uncertain_dates", "seconds", "duplicate_of", "sha256", "account_hashes", "first_date",
-    "last_date", "account_periods", "headings",
+    "uncertain_dates", "out_of_order", "overdrawn_unsigned", "seconds", "duplicate_of", "sha256",
+    "account_hashes", "first_date", "last_date", "account_periods", "headings",
 ]  # fmt: skip
 
 
@@ -102,6 +103,8 @@ def _examine(path: Path, password: str) -> Json:
         "checked": facts.checked,
         "dates_from_neighbours": facts.dates_from_neighbours,
         "uncertain_dates": facts.uncertain_dates,
+        "out_of_order": facts.out_of_order,
+        "overdrawn_unsigned": facts.overdrawn_unsigned,
         "reader": reader,
         "fields": "|".join(_fields(facts.headings)),
         "headings": " | ".join(facts.headings),
@@ -186,12 +189,12 @@ def _has_dated_amounts(path: Path, password: str) -> bool:
     return found >= 5
 
 
-def _work(connection: Connection) -> None:
+def _work(connection: Connection, function: Callable[[str, str], Json]) -> None:
     while True:
         task = connection.recv()
         if task is None:
             return
-        connection.send(examine(*task))
+        connection.send(function(*task))
 
 
 # ---------------------------------------------------------------- the pool
@@ -205,19 +208,25 @@ class Slot:
     started: float = 0.0
 
 
-def _start_slot() -> Slot:
+def _start_slot(function: Callable[[str, str], Json]) -> Slot:
     context = mp.get_context("spawn")
     ours, theirs = context.Pipe()
-    process = context.Process(target=_work, args=(theirs,), daemon=True)
+    process = context.Process(target=_work, args=(theirs, function), daemon=True)
     process.start()
     theirs.close()
     return Slot(process, ours)
 
 
-def run_all(tasks: list[tuple[str, str, str]], workers: int, limit: float) -> Any:
-    """Yields (file ID, result) as files finish. Tasks are (file ID, path, password)."""
+def run_all(
+    tasks: list[tuple[str, str, str]],
+    workers: int,
+    limit: float,
+    function: Callable[[str, str], Json] = examine,
+) -> Any:
+    """Yields (file ID, result) as files finish. Tasks are (file ID, path, password); the
+    function gets the path and the password, in a process that is killed at the time limit."""
     waiting = list(reversed(tasks))
-    slots = [_start_slot() for _ in range(min(workers, len(tasks)))]
+    slots = [_start_slot(function) for _ in range(min(workers, len(tasks)))]
     busy = 0
     while waiting or busy:
         for slot in slots:
@@ -246,7 +255,7 @@ def run_all(tasks: list[tuple[str, str, str]], workers: int, limit: float) -> An
                 slot.process.kill()
                 slot.process.join()
                 slot.connection.close()
-                slots[index] = _start_slot()
+                slots[index] = _start_slot(function)
             else:
                 slot.file_id = ""
             yield file_id, result

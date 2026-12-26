@@ -42,3 +42,15 @@
 "CSB BANK" = { ifsc = "CSBK", names = ["csb bank", "catholic syrian bank"] }
 "COASTAL LOCAL AREA BANK" = { ifsc = "COAS", names = ["coastal local area bank"] }
 "UTKARSH SMALL FINANCE BANK" = { ifsc = "UTKS", names = ["utkarsh small finance"] }
+"EQUITAS SMALL FINANCE BANK" = { ifsc = "ESFB", names = ["equitas small finance"] }
+"UJJIVAN SMALL FINANCE BANK" = { ifsc = "UJVN", names = ["ujjivan small finance"] }
+"JANA SMALL FINANCE BANK" = { ifsc = "JSFB", names = ["jana small finance"] }
+"ESAF SMALL FINANCE BANK" = { ifsc = "ESMF", names = ["esaf small finance"] }
+"SURYODAY SMALL FINANCE BANK" = { ifsc = "SURY", names = ["suryoday small finance"] }
+"RBL BANK LIMITED" = { ifsc = "RATN", names = ["rbl bank"] }
+"STANDARD CHARTERED BANK" = { ifsc = "SCBL", names = ["standard chartered bank"] }
+"JAMMU AND KASHMIR BANK" = { ifsc = "JAKA", names = ["jammu and kashmir bank", "j&k bank"] }
+"DHANLAXMI BANK" = { ifsc = "DLXB", names = ["dhanlaxmi bank"] }
+"SARASWAT BANK" = { ifsc = "SRCB", names = ["saraswat bank", "saraswat co-operative bank"] }
+"FINO PAYMENTS BANK" = { ifsc = "FINO", names = ["fino payments bank"] }
+"PAYTM PAYMENTS BANK" = { ifsc = "PYTM", names = ["paytm payments bank"] }

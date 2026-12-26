@@ -33,3 +33,16 @@ def test_printed_figures_are_compared_with_the_rows() -> None:
     assert disagreements(txns, {"closing": [999], "credits": [1]}) == ["closing", "credits"]
     # printed on each page: any page's balance, or page totals that add up
     assert disagreements(txns, {"closing": [150000, 130000], "debits": [15000, 5000]}) == []
+
+
+def test_dr_before_the_next_label_is_not_the_sign_of_the_figure() -> None:
+    lines = ["Opening Balance : 1,000.00 Dr Count : 3 Dr amount : 200", "Closing Balance 5.00 Dr"]
+    assert printed_figures(lines) == {"opening": [100000], "closing": [-500]}
+
+
+def test_a_closing_balance_that_contradicts_the_printed_totals_is_the_statements_own() -> None:
+    txns = _txns()
+    figures = {"opening": [100000], "debits": [20000], "credits": [50000], "closing": [999]}
+    assert disagreements(txns, figures) == []
+    assert disagreements(txns, figures | {"debits": [1]}) == ["debits", "closing"]
+    assert disagreements(txns, {"opening": [100000], "closing": [999]}) == ["closing"]

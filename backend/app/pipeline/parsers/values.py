@@ -14,10 +14,14 @@ DATE_PATTERN = (
 )
 DATE_AT_START = re.compile(rf"\s*({DATE_PATTERN})(?!\d)")
 MONEY_WORD = re.compile(
-    r"^[-+]?(?:₹|rs\.?|inr)?\(?[-+]?\d[\d,]*\.\d{1,2}\)?-?(?:\(?(?:cr|dr)\.?\)?)?$", re.IGNORECASE
+    r"^[-+]?(?:₹|rs\.?|inr)?\(?[-+]?(?:\d[\d,]*)?\.\d{1,2}\)?-?(?:\(?(?:cr|dr)\.?\)?)?$",
+    re.IGNORECASE,
 )
 # Large amounts are sometimes printed in scientific notation: 1.28E7 is 1.28 crore.
-MONEY = re.compile(r"\d(?:\.\d+)?E\d{1,2}(?!\d)|\d[\d,]*(?:\.\d{1,2})?")
+# Less than a rupee may be printed without its zero: ".35". After "Rs" the dot ends the word.
+MONEY = re.compile(
+    r"\d(?:\.\d+)?E\d{1,2}(?!\d)|\d[\d,]*(?:\.\d{1,2})?|(?<![\d.])(?<!rs)\.\d{2}(?![\d,.])", re.I
+)
 
 # Checked in this order: "Value Date" must be tried before "Date", and so on.
 HEADINGS: list[tuple[str, re.Pattern[str]]] = [
@@ -26,8 +30,9 @@ HEADINGS: list[tuple[str, re.Pattern[str]]] = [
     ("value_date", re.compile(r"^val(ue)?\.? ?(dt|date)")),
     ("type", re.compile(r"^(dr ?/ ?cr|cr ?/ ?dr|type|txn type|transaction type)\.?$")),
     ("amount", re.compile(r"(withdrawal|debit|dr).*(deposit|credit|cr)")),
-    ("debit", re.compile(r"withdrawal|debit|^dr\b|paid out|money out")),
-    ("credit", re.compile(r"deposit|credit|^cr\b|paid in|money in")),
+    # "withdr" also reads the misspellings that banks print: withdrawl, withdrwal, withdraw
+    ("debit", re.compile(r"withdr|debit|^\(?dr\b|paid out|money out")),
+    ("credit", re.compile(r"deposit|credit|^\(?cr\b|paid in|money in")),
     (
         "date",
         re.compile(

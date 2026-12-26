@@ -37,3 +37,33 @@ One line per change. Numbers are counts of transactions unless stated.
   Transactions 82.82%); Account Aggregator set 223,472 of 223,480 rows on date+amount+balance
   (the 8 are as before); 251 sample files: 17 more VERIFIED, none that was VERIFIED got worse.
 - Fix 8 (UNKNOWN_BANK, about 150 files): 15 banks added to config/banks.toml by their IFSC code (City Union, Karnataka, DBS, Tamilnad Mercantile, DCB, Airtel Payments, Maharashtra and others).
+- Fix 9 (City Union 7bc22aab, DROPPED_ROWS): a "TOTAL" row of the table is not a dropped row;
+  its totals, and those of a row that has both a withdrawal and a deposit, are checked.
+- Fix 10 (IndusInd 2027b357, NO_TABLE): a wrapped date cut in two by the end of a page is joined.
+- Fix 11 (Canara 75a57428, BALANCE_BREAKS): a minus amount in the withdrawals column is money
+  coming back.
+- Fix 12 (NO_HEADING): headings "Withdrawl", "Withdrwal", "(Dr)", "(Cr)", "NetBalance" are known.
+- Fix 13 (Federal, SBI, Central Bank; one break per file): several statements of one account in
+  a file; the balance is not expected to run on from one into the next.
+- Fix 14 (IDFC d7ad7551, Bandhan 1277eb39, Axis a23b018b): an amount below one rupee printed
+  without its zero (".35") was read as 35 rupees.
+- Fix 15 (Kotak 5ec19975): an overdrawn balance printed without a sign is negative, when the
+  balance before and the row after both show it. The Account Aggregator set has 86 such rows
+  in 17 cases; Orchestrator shows them without the sign (ORCHESTRATOR_ERROR, BALANCE_ARITHMETIC).
+- Fix 16 (25b50f1b PRINTED_OPENING_DIFFERS; DCB a3a4c924 PRINTED_CLOSING_DIFFERS): "Dr" before
+  "Count" is the next label, not a sign; a closing balance that contradicts the statement's own
+  opening balance and totals is not held against the rows.
+- Fix 17 (layout 0e3fae61, NO_TABLE): rows in boxes without column lines are read by the columns
+  of the heading.
+- Fix 18 (Bank of Baroda / Karnataka 22f06fb4): rows above a heading that is repeated in the
+  middle of a page were lost without notice (one file: 69 rows read, 97 printed). Kept now.
+- Fix 19 (Canara 47be286f): a number that strays into the other amount column is not the amount.
+- Fix 20 (Yes Bank 21cf632a): boxes of different heights around each text are not a grid
+  (66 rows read of 272); such pages are read by word position.
+- Fix 21 (IDBI 3779445d): amount columns are taken from where the amounts end, when the heading
+  stands elsewhere.
+- Fix 22: 12 more banks in config/banks.toml (Equitas and other small finance banks, RBL, ...).
+- Also: rows printed in another order than they were made are recognised (kept as printed);
+  scripts.export_reports writes our Excel report for every readable file.
+- Check after fixes 9-22: tests 203 pass; Pdf Analytics set unchanged (79.76% of 176,641 cells);
+  Account Aggregator set 223,386 rows the same + 86 proven sign differences = 223,472 as before.

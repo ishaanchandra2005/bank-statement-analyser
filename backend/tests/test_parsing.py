@@ -454,6 +454,14 @@ def test_an_amount_printed_rounded_is_taken_from_the_balances() -> None:
 def test_headings_with_their_space_lost_and_dates_with_a_month_name() -> None:
     assert heading_field("RunningBalance") == "balance"
     assert heading_field("ValueDate") == "value_date"
+    assert [heading_field(text) for text in ("Withdrwal", "WITHDRAWLS", "(Dr)", "(Cr)")] == [
+        "debit",
+        "debit",
+        "debit",
+        "credit",
+    ]
+    assert heading_field("NetBalance") == heading_field("ClosingBalance") == "balance"
+    assert heading_field("Dr / Cr") == "type"
     assert parse_date("March12, 2026") == date(2026, 3, 12)
     assert parse_date("Sep 5, 2026 x") == date(2026, 9, 5)
 
@@ -592,3 +600,299 @@ def test_banks_added_for_the_statements_from_s3_are_known_by_code_and_by_name() 
     )
     assert read_profile("Bank of Maharashtra").bank == "BANK OF MAHARASHTRA"
     assert read_profile("some other lender").bank == "UNKNOWN BANK"
+
+
+def test_a_minus_amount_in_the_withdrawals_column_is_money_coming_back() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "UPI/DR/1", "debit": "100.00", "balance": "900.00"},
+        {
+            "date": "01/01/2026",
+            "description": "UPI/REV/1",
+            "debit": "-100.00",
+            "balance": "1,000.00",
+        },
+        {"date": "02/01/2026", "description": "UPI/DR/2", "debit": "40.00", "balance": "960.00"},
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert [txn.amount for txn in txns] == [-10000, 10000, -4000] and wrong == 0
+
+
+def test_a_total_row_of_the_table_is_not_a_dropped_row_and_is_checked() -> None:
+    from app.pipeline.parsers.parser import _totals_lines
+    from app.pipeline.parsers.summary import disagreements, printed_figures
+
+    rows = [
+        {"date": "01/01/2026", "description": "A", "credit": "100.00", "balance": "100.00"},
+        {"date": "02/01/2026", "description": "B", "debit": "30.00", "balance": "70.00"},
+        {"date": "TOTAL", "debit": "30.00", "credit": "100.00", "balance": "70.00"},
+    ]
+    missing = MissingCounts()
+    txns, _ = _build_transactions(rows, missing)
+    assert (len(txns), missing.start_date) == (2, 0)
+    assert disagreements(txns, printed_figures(_totals_lines(rows))) == []
+    rows[2]["debit"] = "31.00"
+    assert disagreements(txns, printed_figures(_totals_lines(rows))) == ["debits"]
+
+
+def test_a_wrapped_date_cut_by_the_end_of_a_page_is_joined() -> None:
+    from app.pipeline.parsers.parser import _is_cut_date
+
+    last = {"date": "2026-", "description": "X", "credit": "5.00", "balance": "9.00", "page": "1"}
+    assert _is_cut_date(last, {"date": "03-12", "page": "2"})
+    assert not _is_cut_date(last, {"date": "03-12", "description": "Y", "page": "2"})
+    assert not _is_cut_date(last | {"date": "2026-03-12"}, {"date": "03-12", "page": "2"})
+
+
+def test_rows_printed_in_another_order_than_they_were_made_are_not_misread() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, text: str, credit: str, balance: str) -> dict[str, str]:
+        return {
+            "date": f"{day:02d}/01/2026",
+            "description": text,
+            "credit": credit,
+            "balance": balance,
+        }
+
+    rows = [
+        row(1, "A", "10.00", "10.00"),
+        row(2, "C", "7.00", "22.00"),  # printed before B, which was made first
+        row(2, "B", "5.00", "15.00"),
+        row(3, "D", "1.00", "23.00"),
+    ]
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert [txn.description for txn in txns] == ["A", "C", "B", "D"]  # kept as printed
+    assert (wrong, facts.out_of_order) == (0, 2)
+
+    facts = Facts()  # the same at the end of the statement
+    _, wrong = _build_transactions(rows[:3], MissingCounts(), facts=facts)
+    assert (wrong, facts.out_of_order) == (0, 2)
+
+    rows[1]["balance"] = "22.50"  # a misread figure is still a break
+    facts = Facts()
+    _, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert wrong > 0 and facts.out_of_order == 0
+
+
+def test_the_balance_does_not_run_on_into_a_second_statement_in_the_same_file() -> None:
+    from app.pipeline.parsers.parser import NEW_STATEMENT, _starts_statement
+
+    first = "Account No: 99000000123\nStatement period 01/01/2026 to 31/01/2026"
+    periods: list[tuple[date, date]] = []
+    assert not _starts_statement(first, periods)
+    assert not _starts_statement(first, periods)  # the same heading on the next page
+    assert _starts_statement(first.replace("01/2026", "03/2026"), periods)
+
+    def row(day: str, credit: str, balance: str) -> dict[str, str]:
+        return {"date": day, "description": "X", "credit": credit, "balance": balance}
+
+    rows = [
+        row("05/01/2026", "10.00", "10.00"),
+        row("06/01/2026", "5.00", "15.00"),
+        {NEW_STATEMENT: "1"},
+        row("03/03/2026", "1.00", "90.00"),  # February is not in the file
+        row("04/03/2026", "2.00", "92.00"),
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert (len(txns), wrong) == (4, 0)
+    del rows[2]
+    assert _build_transactions(rows, MissingCounts())[1] == 1
+
+
+def test_an_amount_below_one_rupee_printed_without_its_zero() -> None:
+    assert parse_money(".35") == (35, None)
+    assert parse_money("INR.99") == (99, None)
+    assert parse_money("-.50") == (50, "D")
+    assert parse_money("Rs.50") == (5000, None)
+    assert parse_money("Rs.500.00") == (50000, None)
+    assert parse_money("1,234.50Cr") == (123450, "C")
+
+
+def test_an_overdrawn_balance_printed_without_a_sign_is_below_zero() -> None:
+    def row(text: str, field: str, amount: str, balance: str) -> dict[str, str]:
+        return {"date": "05/01/2026", "description": text, field: amount, "balance": balance}
+
+    rows = [
+        row("A", "credit", "100.00", "100.00"),
+        row("B", "debit", "130.00", "30.00"),  # 30 overdrawn
+        row("C", "debit", "20.00", "50.00"),  # 50 overdrawn
+        row("D", "credit", "60.00", "10.00"),
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert [txn.balance for txn in txns] == [10000, -3000, -5000, 1000] and wrong == 0
+
+    # Money in and the same money out, printed in the other order, is not an overdraft:
+    # 50 + 100 in = 150, then 100 out = 50, with the second row printed first.
+    rows = [
+        row("A", "credit", "50.00", "50.00"),
+        row("C", "debit", "100.00", "50.00"),
+        row("B", "credit", "100.00", "150.00"),
+        row("D", "credit", "1.00", "51.00"),
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert [txn.balance for txn in txns] == [5000, 5000, 15000, 5100] and wrong == 0
+
+
+def test_a_row_with_both_a_withdrawal_and_a_deposit_holds_the_totals() -> None:
+    from app.pipeline.parsers.parser import _totals_lines
+
+    rows = [
+        {"date": "01/01/2026", "description": "A", "credit": "100.00", "balance": "100.00"},
+        {"description": "Number of entries", "debit": "1", "credit": "1"},
+        {"description": "Turnover", "debit": "30.00", "credit": "100.00"},
+    ]
+    assert _totals_lines(rows) == ["Total Debits 30.00", "Total Credits 100.00"]
+
+
+def test_boxed_rows_without_column_lines_are_read_by_the_columns_of_the_heading(
+    tmp_path: Path,
+) -> None:
+    """Only the heading has lines between its columns. In each row the date and the time are
+    on two lines, and the amounts on a line between them."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    edges = (40, 125, 325, 395, 475, 560)
+    path = tmp_path / "boxed.pdf"
+    canvas = Canvas(str(path))
+    canvas.drawString(50, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    for step in range(5):  # a heading and three rows, 30 high
+        canvas.line(edges[0], 760 - 30 * step, edges[-1], 760 - 30 * step)
+    for x in (edges[0], edges[-1]):
+        canvas.line(x, 760, x, 640)
+    for x in edges[1:-1]:
+        canvas.line(x, 760, x, 730)
+    for x, text in zip(edges, ("Date", "Particulars", "Debit", "Credit", "Balance"), strict=False):
+        canvas.drawString(x + 5, 742, text)
+    balance = 0
+    for number in (1, 2, 3):
+        top = 760 - 30 * number
+        balance += 10 * number
+        canvas.setFontSize(8)
+        canvas.drawString(edges[0] + 5, top - 10, f"{number:02d}-Jan-2026")
+        canvas.drawString(edges[1] + 5, top - 10, f"UPI/P{number}/first")
+        canvas.drawString(edges[3] + 5, top - 15, f"{10 * number}.00")
+        canvas.drawString(edges[4] + 5, top - 15, f"{balance}.00")
+        canvas.drawString(edges[0] + 5, top - 20, "10:11:12")
+        canvas.drawString(edges[1] + 5, top - 20, "second")
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.amount for txn in account.txns] == [1000, 2000, 3000]
+    assert [txn.booking_date.day for txn in account.txns] == [1, 2, 3]
+    assert "first" in account.txns[0].description and "second" in account.txns[0].description
+    assert (parsed.mismatches, parsed.missing.amount, parsed.facts.checked) == (0, 0, 2)
+
+
+def test_rows_above_a_heading_that_is_repeated_in_the_middle_of_a_page_are_kept(
+    tmp_path: Path,
+) -> None:
+    """The bank's own pages run on across the pages of the PDF, as when its site is printed."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    places = (40, 110, 290, 400, 490)
+    path = tmp_path / "running.pdf"
+    canvas = Canvas(str(path))
+    canvas.setFontSize(9)
+    balance = 0
+
+    def heading(y: float) -> None:
+        canvas.drawString(40, y + 30, "SYNTHETIC BANK   Account No: 99000000123")
+        for x, text in zip(
+            places, ("DATE", "PARTICULARS", "WITHDRAWALS", "DEPOSITS", "BALANCE"), strict=True
+        ):
+            canvas.drawString(x, y, text)
+
+    def row(y: float, number: int) -> None:
+        nonlocal balance
+        balance += 10 * number
+        cells = (
+            f"{number:02d}-01-2026",
+            f"UPI/P{number}",
+            "",
+            f"{10 * number}.00",
+            f"{balance}.00Cr",
+        )
+        for x, text in zip(places, cells, strict=True):
+            canvas.drawString(x, y, text)
+
+    heading(760)
+    row(740, 1)
+    row(725, 2)
+    canvas.showPage()
+    canvas.setFontSize(9)
+    row(800, 3)
+    row(785, 4)
+    heading(700)
+    row(680, 5)
+    row(665, 6)
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.description for txn in account.txns] == [f"UPI/P{n}" for n in range(1, 7)]
+    assert (parsed.mismatches, parsed.facts.checked) == (0, 5)
+
+
+def test_a_stray_number_beside_the_amount_is_not_the_amount() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "A", "credit": "100.00", "balance": "100.00"},
+        {
+            "date": "02/01/2026",
+            "description": "B",
+            "debit": "7",
+            "credit": "25.50",
+            "balance": "125.50",
+        },
+        {
+            "date": "03/01/2026",
+            "description": "C",
+            "debit": "5.50",
+            "credit": "412",
+            "balance": "120.00",
+        },
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert [txn.amount for txn in txns] == [10000, 2550, -550] and wrong == 0
+
+
+def test_boxes_of_different_heights_around_each_text_are_not_rows(tmp_path: Path) -> None:
+    """Each text has its own box, as tall as the text is: the boxes of the dates end higher
+    than those of the narrations, so they make no rows."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    edges = (40, 120, 330, 410, 480, 560)
+    path = tmp_path / "ragged.pdf"
+    canvas = Canvas(str(path))
+    canvas.setFontSize(8)
+    canvas.drawString(50, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    names = ("Date", "Description", "Withdrawals", "Deposits", "Balance")
+    for left, right, text in zip(edges, edges[1:], names, strict=False):
+        canvas.rect(left, 740, right - left, 20)
+        canvas.drawString(left + 3, 747, text)
+    balance, top = 0, 740.0
+    for number in range(1, 6):
+        balance += 10 * number
+        heights = (14, 40, 0, 12, 14)  # the narration has three lines
+        cells = (
+            f"2026-01-{number:02d}",
+            f"UPI/P{number}",
+            "",
+            f"{10 * number}.00",
+            f"{balance}.00",
+        )
+        for left, right, text, height in zip(edges, edges[1:], cells, heights, strict=False):
+            if text:
+                canvas.rect(left, top - height, right - left, height)
+                canvas.drawString(left + 3, top - 10, text)
+        canvas.drawString(edges[1] + 3, top - 22, "to someone")
+        canvas.drawString(edges[1] + 3, top - 34, "for something")
+        top -= 40
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.amount for txn in account.txns] == [1000 * n for n in range(1, 6)]
+    assert (parsed.mismatches, parsed.facts.checked) == (0, 4)
+    assert "someone" in account.txns[0].description

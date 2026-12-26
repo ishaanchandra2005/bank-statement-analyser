@@ -50,6 +50,7 @@ class PageRows:
     preamble: str | None  # text above the table, or None if the page has no heading row
     rows: list[Row] = field(default_factory=list)
     carried: str = ""  # the end of the last narration on the page before
+    before: list[Row] = field(default_factory=list)  # rows above the heading: the table before
     reader: str = "none"  # which reader found the rows
 
 
@@ -62,6 +63,12 @@ class Memory:
     centred: bool | None = None  # narrations are centred on their date, not below it
     text_x0: float | None = None  # left edge of the last narration
     grid_columns: list[Column] | None = None  # where the columns of the last grid are
+    heading_columns: list[Column] | None = None  # where the cells of its heading are
+    boxed_span: tuple[int, int] | None = None  # left and right of rows without column lines
+    # where the amounts of each column stand, by the heading they were found under
+    amount_places: dict[tuple[tuple[str | None, int], ...], list[tuple[float, float]]] = field(
+        default_factory=dict
+    )
     cut_date: str = ""  # the date of a row whose other half is on the next page
     heading: list[str] = field(default_factory=list)  # the first heading, as printed
     summary: list[str] = field(default_factory=list)  # lines with a printed balance or total
@@ -111,6 +118,8 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
     details: list[str] = []
     runs = _text_runs(page)
     used: dict[int, Any] = {}  # the tables that hold transactions, not a frame around the page
+    merged = 0
+    heading_table = 0  # the table that has the heading, on this page
     for table in page.find_tables():
         cells = [[cell or "" for cell in row] for row in table.extract()]
         boxes = [row.cells for row in table.rows]
@@ -121,10 +130,28 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
                 fields = _infer_fields(cells) or list(memory.grid or fields)
             if is_table_heading({name for name in fields if name}):
                 memory.grid = _first_of_each(fields)
+                heading_table = id(table)
+                memory.heading_columns = [
+                    Column(name, box[0], box[2])
+                    for name, box in zip(memory.grid, row_boxes, strict=False)
+                    if box is not None and len(memory.grid) == len(row_boxes)
+                ]
                 memory.heading = memory.heading or [_squash(text) for text in row]
                 if result.preamble is None:
                     above = [line for line in lines if line[0]["top"] < table.bbox[1]]
                     result.preamble = "\n".join([*map(_text, above), *details])
+            elif sum(box is not None for box in row_boxes) == 1 and len(row) > 2:
+                # One cell across the table: only the heading has column lines. The row is
+                # still boxed, so its words are sorted by the columns of the heading.
+                box = next(box for box in row_boxes if box is not None)
+                span = (round(box[0]), round(box[2]))
+                known = id(table) == heading_table or span == memory.boxed_span
+                if known and memory.heading_columns and any(cell.strip() for cell in row):
+                    used[id(table)] = table
+                    memory.boxed_span = span
+                    result.rows.append(_row_in(lines, [box], memory.heading_columns))
+                else:
+                    merged += 1
             elif memory.grid and len(row) == len(memory.grid):
                 used[id(table)] = table
                 memory.grid_columns = memory.grid_columns or _columns_of(memory.grid, row_boxes)
@@ -138,9 +165,23 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
     # Several dates in one cell: only the columns are ruled, so rows cannot be told apart.
     if not result.rows or any(_date_count(row.get("date", "")) > 1 for row in result.rows):
         return None
+    # Only the heading has column lines: the rows below it are to be read by word position.
+    dated = any(row.get("date") or row.get("value_date") for row in result.rows)
+    if merged and not dated:
+        return None
     tables = list(used.values())
     outside = _dated_lines_outside(lines, tables)
     top, bottom = _extent(tables)
+    # Boxes drawn around each text, of different heights, do not make rows: the grid then
+    # gives a date and an amount to far fewer rows than the page has lines with both.
+    printed = sum(top - 2 <= line[0]["top"] <= bottom + 2 for line in _dated_lines(lines))
+    read = sum(
+        bool(parse_date(row.get("date", "")) or parse_date(row.get("value_date", "")))
+        and any(row.get(name, "").strip() for name in MONEY_FIELDS)
+        for row in result.rows
+    )
+    if printed - read >= 2 and read < 0.8 * printed:
+        return None
     at_an_edge = all(not top <= line[0]["top"] <= bottom for line in outside)
     if outside and (len(outside) > 2 or not at_an_edge or not memory.grid_columns):
         return None  # the boxes shade some of the rows; they are not a grid
@@ -156,6 +197,15 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
 
 def _extent(tables: list[Any]) -> tuple[float, float]:
     return min(table.bbox[1] for table in tables), max(table.bbox[3] for table in tables)
+
+
+def _dated_lines(lines: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+    """The lines that start with a date and hold an amount: each is a transaction."""
+    return [
+        line
+        for line in lines
+        if parse_date(_text(line)) and any(MONEY_WORD.match(word["text"]) for word in line[1:])
+    ]
 
 
 def _columns_of(fields: list[str | None], boxes: list[Any]) -> list[Column] | None:
@@ -190,13 +240,17 @@ def _row_in(lines: list[list[dict[str, Any]]], boxes: list[Any], columns: list[C
 
 
 def _row_at(line: list[dict[str, Any]], columns: list[Column]) -> Row:
-    """A row printed just outside the drawn grid, from the places of its words."""
+    """A row printed just outside the drawn grid, or in a box without column lines, from the
+    places of its words. Words on a lower line of the same cell start a new line."""
     row: Row = {}
+    tops: dict[str, float] = {}
     for word in line:
         middle = (word["x0"] + word["x1"]) / 2
         name = next((c.field for c in columns if c.field and c.x0 <= middle < c.x1), None)
         if name:
-            row[name] = f"{row[name]} {word['text']}" if name in row else word["text"]
+            gap = "\n" if word["top"] - tops.get(name, word["top"]) > 3 else " "
+            row[name] = f"{row[name]}{gap}{word['text']}" if name in row else word["text"]
+            tops[name] = word["top"]
     return row
 
 
@@ -237,11 +291,7 @@ def _dated_lines_outside(
         top = line[0]["top"]
         return any(table.bbox[1] - 2 <= top <= table.bbox[3] + 2 for table in tables)
 
-    dated = [
-        line
-        for line in lines
-        if parse_date(_text(line)) and any(MONEY_WORD.match(word["text"]) for word in line[1:])
-    ]
+    dated = _dated_lines(lines)
     starts = [line[0]["x0"] for line in dated if inside(line)]
     return [
         line
@@ -490,7 +540,11 @@ def _read_words(lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows:
     heading = _find_heading(lines)
     result = PageRows(preamble=None)
     if heading:
-        start, end, memory.columns = heading
+        start, end, columns = heading
+        if memory.columns:  # rows of the table before, which goes on above this heading
+            rows = _word_rows(lines[:start], memory.columns)
+            result.before = [row for row in rows if any(row.get(name) for name in MONEY_FIELDS)]
+        memory.columns = _under_the_amounts(lines[end:], columns, memory)
         memory.heading = memory.heading or [column.label for column in memory.columns]
         result.preamble = "\n".join(map(_text, lines[:start]))
         lines = lines[end:]
@@ -504,6 +558,54 @@ def _read_words(lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows:
         result.reader = "words"
         _remember_text_edge(lines, memory)
     return result
+
+
+def _under_the_amounts(
+    lines: list[list[dict[str, Any]]], columns: list[Column], memory: Memory
+) -> list[Column]:
+    """The amount columns, moved to where the amounts are. Amounts are mostly printed with
+    their right edges in line, and the heading may stand anywhere above them. If the amounts
+    on the page end at as many places as the heading has amount columns, those are the
+    columns; a page that leaves a column empty takes them from an earlier page."""
+    money = sorted((c for c in columns if c.field in MONEY_FIELDS), key=lambda c: c.x0)
+    key = tuple((column.field, round(column.x0)) for column in columns)
+    if len(money) < 2:
+        return columns
+    first = min(column.x0 for column in money) - 45
+    rows = [
+        [word for word in line[1:] if MONEY_WORD.match(word["text"]) and word["x1"] > first]
+        for line in _dated_lines(lines)
+    ]
+    groups: list[list[dict[str, Any]]] = []
+    for word in sorted((word for row in rows for word in row), key=lambda word: word["x1"]):
+        if groups and word["x1"] - groups[-1][-1]["x1"] <= 1.5:
+            groups[-1].append(word)
+        else:
+            groups.append([word])
+    # Each row has one amount under each heading at most, and its balance is its last amount.
+    group_of = {id(word): number for number, group in enumerate(groups) for word in group}
+    last = len(groups) - 1 if money[-1].field == "balance" else None
+    sound = all(
+        len({group_of[id(word)] for word in row}) == len(row)
+        and (last is None or len(row) < 2 or group_of[id(row[-1])] == last)
+        for row in rows
+    )
+    # Amounts printed centred end a little apart when their lengths differ: those are one
+    # column, not two.
+    apart = all(
+        right[0]["x1"] - left[-1]["x1"] >= 20
+        for left, right in zip(groups, groups[1:], strict=False)
+    )
+    if sound and apart and len(groups) == len(money) and all(len(g) > 1 for g in groups):
+        memory.amount_places[key] = [
+            (min(word["x0"] for word in group), max(word["x1"] for word in group))
+            for group in groups
+        ]
+    places = memory.amount_places.get(key)
+    if not places:
+        return columns
+    moved = {id(column): place for column, place in zip(money, places, strict=True)}
+    return [Column(c.field, *moved[id(c)], c.label) if id(c) in moved else c for c in columns]
 
 
 def _find_heading(lines: list[list[dict[str, Any]]]) -> tuple[int, int, list[Column]] | None:
