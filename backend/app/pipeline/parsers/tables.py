@@ -102,7 +102,8 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
     result = PageRows(preamble=None, reader="grid")
     details: list[str] = []
     runs = _text_runs(page)
-    for table in page.find_tables():
+    tables = page.find_tables()
+    for table in tables:
         cells = [[cell or "" for cell in row] for row in table.extract()]
         boxes = [row.cells for row in table.rows]
         details.extend(_label_lines(_cells_from_page(cells, boxes, page)))
@@ -123,7 +124,29 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
     # Several dates in one cell: only the columns are ruled, so rows cannot be told apart.
     if not result.rows or any(_date_count(row.get("date", "")) > 1 for row in result.rows):
         return None
+    if _dated_lines_outside(lines, tables):
+        return None
     return result
+
+
+def _dated_lines_outside(lines: list[list[dict[str, Any]]], tables: list[Any]) -> bool:
+    """Whether a transaction line lies outside every drawn box, starting where the dates inside
+    the boxes start. The boxes then only shade some of the rows and are not a grid."""
+
+    def inside(line: list[dict[str, Any]]) -> bool:
+        top = line[0]["top"]
+        return any(table.bbox[1] - 2 <= top <= table.bbox[3] + 2 for table in tables)
+
+    dated = [
+        line
+        for line in lines
+        if parse_date(_text(line)) and any(MONEY_WORD.match(word["text"]) for word in line[1:])
+    ]
+    starts = [line[0]["x0"] for line in dated if inside(line)]
+    return any(
+        not inside(line) and any(abs(line[0]["x0"] - start) <= 3 for start in starts)
+        for line in dated
+    )
 
 
 def _name_columns(headings: list[str]) -> list[str | None]:
@@ -262,7 +285,9 @@ def _cell_lines(column: list[Run], top: float, bottom: float) -> list[Run]:
     """The runs of one cell. The last line of a full cell can be printed just below its
     border. It is then much closer to the next cell's first line than lines ever are."""
     column = sorted(column, key=lambda run: run.middle)
-    lines = []
+    lines: list[Run] = []
+    if not column:
+        return lines
     for run, after in zip(column, [*column[1:], None], strict=True):
         overflow = (
             after is not None
@@ -476,7 +501,7 @@ def _centred_rows(lines: list[list[dict[str, Any]]], memory: Memory) -> list[Row
     if memory.centred is None:
         if len(dated) > 1 and cost / len(dated) >= 2.5:
             memory.centred = False
-        elif len(dated) > 1 and usable[0] < dated[0]:
+        elif len(dated) > 1 and usable[0] < dated[0] and _close_above(lines, usable, dated):
             memory.centred = True
         if not memory.centred:  # narrations of one line fit either way: decide on a later page
             return None
@@ -496,6 +521,17 @@ def _centred_rows(lines: list[list[dict[str, Any]]], memory: Memory) -> list[Row
         result.append(row)
         start = end
     return result
+
+
+def _close_above(lines: list[list[dict[str, Any]]], usable: list[int], dated: list[int]) -> bool:
+    """Whether the line above the first date is as near to it as the line below it.
+    The end of a narration from the page before is a row's distance away, which is more.
+    A first row with nothing below its date shows neither."""
+    place = usable.index(dated[0])
+    if place + 1 == len(usable) or usable[place + 1] in dated:
+        return False
+    above, here, below = (lines[usable[place + step]][0]["top"] for step in (-1, 0, 1))
+    return bool(here - above <= below - here + 1.5)
 
 
 def _divide(

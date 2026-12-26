@@ -360,3 +360,67 @@ def test_printed_dates_are_kept_on_account_aggregator_statements() -> None:
 
     assert dates(aggregator=False) == [2, 2, 4]
     assert dates(aggregator=True) == [3, 2, 4]
+
+
+def _shaded_statement(path: Path, pages: int = 2, per_page: int = 6) -> None:
+    """Every other row has a drawn box, and each narration has a second line below its date.
+    The second line of a page's last row is printed at the top of the next page."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    columns = (50, 130, 330, 400, 480)
+    canvas = Canvas(str(path))
+    balance, number = 1000, 0
+
+    def box(top: float, height: float) -> None:
+        canvas.rect(40, top - height, 520, height)
+        for x in (125, 325, 395, 475):
+            canvas.line(x, top, x, top - height)
+
+    for page in range(pages):
+        y = 760.0
+        if page == 0:
+            canvas.drawString(50, 800, "SYNTHETIC BANK   Account No: 99000000123")
+            for x, text in zip(
+                columns, ("Tran. Date", "Particulars", "Debit", "Credit", "Balance"), strict=True
+            ):
+                canvas.drawString(x, y, text)
+            box(y + 12, 18)
+            y -= 33
+        else:
+            canvas.drawString(130, y, f"NAME{number}")  # carried over from the page before
+            y -= 19
+        for row in range(per_page):
+            number += 1
+            credit = number % 3 == 0
+            balance += 10 * number if credit else -number
+            if row % 2 == 0:
+                box(y + 12, 33)
+            canvas.drawString(columns[0], y, f"{1 + number:02d}/01/2026")
+            canvas.drawString(columns[1], y, f"UPI/P{number}")
+            canvas.drawString(
+                columns[3 if credit else 2], y, f"{10 * number if credit else number}.00"
+            )
+            canvas.drawString(columns[4], y, f"{balance}.00")
+            if row < per_page - 1 or page == pages - 1:
+                canvas.drawString(columns[1], y - 15, f"NAME{number}")
+            y -= 33
+        canvas.showPage()
+    canvas.save()
+
+
+def test_boxes_around_some_rows_only_are_shading_not_a_grid(tmp_path: Path) -> None:
+    path = tmp_path / "shaded.pdf"
+    _shaded_statement(path)
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert (len(account.txns), parsed.mismatches, parsed.facts.checked) == (12, 0, 11)
+    assert [txn.description for txn in account.txns] == [f"UPI/P{n} NAME{n}" for n in range(1, 13)]
+    assert set(parsed.facts.readers) == {"words"}
+
+
+def test_a_row_of_printed_totals_is_not_a_lost_transaction() -> None:
+    missing = MissingCounts()
+    totals = {"ref": "Total Debits :", "debit": "9,99,999.99", "credit": "Closing Balance :"}
+    undated = {"description": "UPI/X", "debit": "5.00", "balance": "95.00"}
+    _build_transactions([totals | {"balance": "99.99 Cr"}, undated], missing)
+    assert missing.start_date == 1

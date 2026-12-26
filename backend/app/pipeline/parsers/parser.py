@@ -8,7 +8,7 @@ from pathlib import Path
 import pdfplumber
 
 from app.pipeline.parsers.profile import find_account_number, read_profile
-from app.pipeline.parsers.summary import disagreements, printed_figures
+from app.pipeline.parsers.summary import disagreements, is_summary_line, printed_figures
 from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
 from app.pipeline.parsers.values import parse_date, parse_money, signed_money
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
@@ -144,7 +144,10 @@ def _draft(row: Row, missing: MissingCounts) -> Draft | None:
     balance = signed_money(row.get("balance", ""))
     description = row.get("description", "")
     if booking_date is None:
-        if amount and balance is not None and not re.match(r"\W*(grand )?total", description, re.I):
+        totals = re.match(r"\W*(grand )?total", description, re.I) or any(
+            is_summary_line(text) for text in row.values()
+        )
+        if amount and balance is not None and not totals:
             missing.start_date += 1
         return None
     is_marker = bool(NOT_A_TRANSACTION.match(description.replace(SPLIT_WORD, "")))
