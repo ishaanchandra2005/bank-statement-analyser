@@ -13,6 +13,8 @@ from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
 from app.pipeline.parsers.values import parse_date, parse_money, signed_money
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
+PAGE = "page"  # a row's page number, kept beside its columns
+
 NOT_A_TRANSACTION = re.compile(
     r"^\W*(opening bal|closing bal|balance b/?f|b/?f\b|brought forward|carried forward|c/?f\b)",
     re.I,
@@ -32,7 +34,10 @@ class Draft:
     minus: bool  # Dr or Cr is printed, and the amount also has a minus sign
 
 
-def parse_statement(path: Path, password: str = "") -> ParsedFile:
+def read_sections(
+    path: Path, password: str = ""
+) -> tuple[list[tuple[str, list[Row]]], Memory, list[str]]:
+    """The text above each account's table with its rows, each row marked with its page."""
     sections: list[tuple[str, list[Row]]] = []
     memory = Memory()
     readers: list[str] = []
@@ -40,6 +45,8 @@ def parse_statement(path: Path, password: str = "") -> ParsedFile:
         for page in pdf.pages:
             result = read_page(page, memory)
             readers.append(result.reader if result.rows else "none")
+            for row in result.rows:
+                row[PAGE] = str(page.page_number)
             if result.preamble is not None and _starts_account(result.preamble, sections):
                 sections.append((result.preamble, []))
             if result.carried and sections and sections[-1][1]:
@@ -48,6 +55,11 @@ def parse_statement(path: Path, password: str = "") -> ParsedFile:
             if sections:
                 sections[-1][1].extend(result.rows)
             page.close()
+    return sections, memory, readers
+
+
+def parse_statement(path: Path, password: str = "") -> ParsedFile:
+    sections, memory, readers = read_sections(path, password)
     missing = MissingCounts()
     facts = Facts(readers, memory.heading, memory.characters)
     accounts, mismatches = [], 0
