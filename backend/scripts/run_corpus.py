@@ -323,6 +323,7 @@ def main() -> None:
         table.unlink(missing_ok=True)
         progress.unlink(missing_ok=True)
     results = read_results(table) | read_progress(progress)
+    results = {f: row for f, row in results.items() if row["status"] != NOT_DOWNLOADED}
     if options.redo:
         results = {f: row for f, row in results.items() if not wanted(row, options.redo)}
 
