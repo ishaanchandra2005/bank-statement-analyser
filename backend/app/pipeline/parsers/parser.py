@@ -8,9 +8,10 @@ from pathlib import Path
 import pdfplumber
 
 from app.pipeline.parsers.profile import find_account_number, read_profile
+from app.pipeline.parsers.summary import disagreements, printed_figures
 from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
 from app.pipeline.parsers.values import parse_date, parse_money, signed_money
-from app.pipeline.statement import Account, MissingCounts, ParsedFile, Txn
+from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
 NOT_A_TRANSACTION = re.compile(
     r"^\W*(opening bal|closing bal|balance b/?f|b/?f\b|brought forward|carried forward|c/?f\b)",
@@ -34,9 +35,11 @@ class Draft:
 def parse_statement(path: Path, password: str = "") -> ParsedFile:
     sections: list[tuple[str, list[Row]]] = []
     memory = Memory()
+    readers: list[str] = []
     with pdfplumber.open(path, password=password) as pdf:
         for page in pdf.pages:
             result = read_page(page, memory)
+            readers.append(result.reader if result.rows else "none")
             if result.preamble is not None and _starts_account(result.preamble, sections):
                 sections.append((result.preamble, []))
             if result.carried and sections and sections[-1][1]:
@@ -46,14 +49,17 @@ def parse_statement(path: Path, password: str = "") -> ParsedFile:
                 sections[-1][1].extend(result.rows)
             page.close()
     missing = MissingCounts()
+    facts = Facts(readers, memory.heading, memory.characters)
     accounts, mismatches = [], 0
     for preamble, rows in sections:
         profile = read_profile(preamble)
-        txns, wrong = _build_transactions(rows, missing, profile.aggregator)
+        txns, wrong = _build_transactions(rows, missing, profile.aggregator, facts)
         if txns:
             accounts.append(Account(profile, txns))
             mismatches += wrong
-    return ParsedFile(accounts, missing, mismatches)
+    if len(accounts) == 1:
+        facts.wrong_figures = disagreements(accounts[0].txns, printed_figures(memory.summary))
+    return ParsedFile(accounts, missing, mismatches, facts)
 
 
 def _starts_account(preamble: str, sections: list[tuple[str, list[Row]]]) -> bool:
@@ -64,7 +70,7 @@ def _starts_account(preamble: str, sections: list[tuple[str, list[Row]]]) -> boo
 
 
 def _build_transactions(
-    rows: list[Row], missing: MissingCounts, aggregator: bool = False
+    rows: list[Row], missing: MissingCounts, aggregator: bool = False, facts: Facts | None = None
 ) -> tuple[list[Txn], int]:
     drafts = [draft for row in rows if (draft := _draft(row, missing))]
     _apply_reversals(drafts)
@@ -83,8 +89,10 @@ def _build_transactions(
             missing.type += 1
             previous = draft.balance
             continue
-        if None not in (previous, draft.balance) and previous + amount != draft.balance:  # type: ignore[operator]
-            mismatches += 1
+        if previous is not None and draft.balance is not None:
+            mismatches += previous + amount != draft.balance
+            if facts:
+                facts.checked += 1
         txns.append(_transaction(draft, amount, missing, aggregator))
         previous = draft.balance if draft.balance is not None else _add(previous, amount)
     return txns, mismatches

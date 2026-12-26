@@ -41,7 +41,13 @@ from app.settings import Settings
 
 SITE = "https://db.srikaracooperative.com/phpmyadmin/index.php"
 BUCKET = "assessement-prod"  # spelled this way in AWS
-UPLOAD_KEY = "sixMonthsStatementUpload"
+# Where a row keeps its statement uploads: the first one, further ones, and those given when the
+# bank's own link was refused
+UPLOAD_KEYS = {
+    "statement": "sixMonthsStatementUpload",
+    "additional": "additionalSixMonthsStatements",
+    "refused": "multiplestatments",
+}
 PAGE = 200
 THREADS = 8
 ATTEMPTS = 4
@@ -60,6 +66,7 @@ class Entry:
     file_id: str
     s3_path: str
     extension: str
+    source: str = ""
     db_rows: str = ""
     survey_ids: str = ""
     declared_size: int = 0
@@ -125,7 +132,8 @@ class Database:
             raise ValueError("The database refused the query")
         page = BeautifulSoup(str(reply.get("message", "")), "html.parser")
         rows = page.select("table.table_results tbody tr")
-        return [[cell.get_text() for cell in row.select("td.data")] for row in rows]
+        cells = [[cell.get_text() for cell in row.select("td.data")] for row in rows]
+        return [row for row in cells if row]  # the table repeats its headings between rows
 
 
 def _login_form(page: str) -> dict[str, str]:
@@ -134,20 +142,22 @@ def _login_form(page: str) -> dict[str, str]:
     return {str(item["name"]): str(item.get("value", "")) for item in inputs if item.get("name")}
 
 
-def upload_rows(database: Database) -> Iterator[tuple[int, str, Any]]:
-    """Row number, survey number and the statement uploads of every row, oldest first."""
+def upload_rows(database: Database) -> Iterator[tuple[int, str, dict[str, Any]]]:
+    """Row number, survey number and the statement uploads by source, oldest row first."""
+    keys = list(UPLOAD_KEYS.values())
+    found = ", ".join(f"JSON_EXTRACT(aggregator_data, '$**.{key}')" for key in keys)
+    wanted = " OR ".join(f"aggregator_data LIKE '%{key}%'" for key in keys)
     after = 0
     while True:
         rows = database.select(
-            f"SELECT id, survey_id, JSON_EXTRACT(aggregator_data, '$**.{UPLOAD_KEY}') "
-            f"FROM survey_aggregator WHERE id > {after} "
-            f"AND aggregator_data LIKE '%{UPLOAD_KEY}%' ORDER BY id LIMIT {PAGE}"
+            f"SELECT id, survey_id, JSON_ARRAY({found}) FROM survey_aggregator "
+            f"WHERE id > {after} AND ({wanted}) ORDER BY id LIMIT {PAGE}"
         )
         if not rows:
             return
         for number, survey, uploads in rows:
             after = int(number)
-            yield after, survey, json.loads(uploads) if uploads not in ("", "NULL") else []
+            yield after, survey, dict(zip(UPLOAD_KEYS, json.loads(uploads), strict=True))
 
 
 def other_pdf_fields(database: Database) -> Counter[str]:
@@ -166,7 +176,7 @@ def other_pdf_fields(database: Database) -> Counter[str]:
             listed = json.loads(paths) if paths not in ("", "NULL") else []
             for path in [listed] if isinstance(listed, str) else listed:
                 name = re.sub(r"\[\d+\]", "[]", path)
-                if UPLOAD_KEY not in name:
+                if not any(key in name for key in UPLOAD_KEYS.values()):
                     found[name] += 1
 
 
@@ -200,29 +210,34 @@ def extension_of(s3_path: str) -> str:
     return ending if re.fullmatch(r"[a-z0-9]{1,5}", ending) else "bin"
 
 
-def add_row(listing: Listing, number: int, survey: str, uploads: Any) -> None:
+def add_row(listing: Listing, number: int, survey: str, groups: dict[str, Any]) -> None:
     listing.rows += 1
-    for upload in uploads_in(uploads):
-        listing.uploads += 1
-        s3_path = str(upload.get("uploadedPath") or "").strip().lstrip("/")
-        if not s3_path:
-            listing.without_path += 1
-            continue
-        entry = listing.entries.get(s3_path)
-        if entry is None:
-            taken = {item.file_id for item in listing.entries.values()}
-            entry = Entry(file_id_of(s3_path, taken), s3_path, extension_of(s3_path))
-            listing.entries[s3_path] = entry
-        entry.db_rows = _joined(entry.db_rows, str(number))
-        entry.survey_ids = _joined(entry.survey_ids, str(survey))
-        size = upload.get("size")
-        entry.declared_size = size if isinstance(size, int) else entry.declared_size
-        if upload.get("password"):  # the newest row wins
-            listing.passwords[entry.file_id] = str(upload["password"])
-            entry.has_password = True
-        if upload.get("pdfAnalyticsResponse"):
-            listing.responses[entry.file_id] = upload["pdfAnalyticsResponse"]
-            entry.has_response = True
+    for source, uploads in groups.items():
+        for upload in uploads_in(uploads):
+            _add_upload(listing, number, survey, source, upload)
+
+
+def _add_upload(listing: Listing, number: int, survey: str, source: str, upload: Json) -> None:
+    listing.uploads += 1
+    s3_path = str(upload.get("uploadedPath") or "").strip().lstrip("/")
+    if not s3_path:
+        listing.without_path += 1
+        return
+    entry = listing.entries.get(s3_path)
+    if entry is None:
+        taken = {item.file_id for item in listing.entries.values()}
+        entry = Entry(file_id_of(s3_path, taken), s3_path, extension_of(s3_path), source)
+        listing.entries[s3_path] = entry
+    entry.db_rows = _joined(entry.db_rows, str(number))
+    entry.survey_ids = _joined(entry.survey_ids, str(survey))
+    size = upload.get("size")
+    entry.declared_size = size if isinstance(size, int) else entry.declared_size
+    if upload.get("password"):  # the newest row wins
+        listing.passwords[entry.file_id] = str(upload["password"])
+        entry.has_password = True
+    if upload.get("pdfAnalyticsResponse"):
+        listing.responses[entry.file_id] = upload["pdfAnalyticsResponse"]
+        entry.has_response = True
 
 
 def _joined(text: str, value: str) -> str:
@@ -363,6 +378,7 @@ def summary(listing: Listing, entries: list[Entry]) -> str:
         f"    of which copies of another file    {statuses[DUPLICATE]}",
         f"  failed                               {sum(failed.values())} {failed or ''}",
         f"  by type                              {dict(Counter(e.extension for e in entries))}",
+        f"  by source                            {dict(Counter(e.source for e in entries))}",
         f"with a password                        {sum(e.has_password for e in entries)}",
         f"with a stored Orchestrator answer      {sum(e.has_response for e in entries)}",
     ]

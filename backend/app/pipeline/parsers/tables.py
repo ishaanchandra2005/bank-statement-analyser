@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.pipeline.parsers.holder import find_details
+from app.pipeline.parsers.summary import is_summary_line
 from app.pipeline.parsers.values import (
     MONEY_WORD,
     heading_field,
@@ -41,6 +42,7 @@ class Column:
     field: str | None
     x0: float
     x1: float
+    label: str = ""
 
 
 @dataclass
@@ -48,6 +50,7 @@ class PageRows:
     preamble: str | None  # text above the table, or None if the page has no heading row
     rows: list[Row] = field(default_factory=list)
     carried: str = ""  # the end of the last narration on the page before
+    reader: str = "none"  # which reader found the rows
 
 
 @dataclass
@@ -58,10 +61,16 @@ class Memory:
     columns: list[Column] | None = None
     centred: bool | None = None  # narrations are centred on their date, not below it
     text_x0: float | None = None  # left edge of the last narration
+    heading: list[str] = field(default_factory=list)  # the first heading, as printed
+    summary: list[str] = field(default_factory=list)  # lines with a printed balance or total
+    characters: int = 0
 
 
 def read_page(page: Any, memory: Memory) -> PageRows:
     lines = _lines(page)
+    texts = [_text(line) for line in lines]
+    memory.characters += sum(map(len, texts))
+    memory.summary += [text for text in texts if is_summary_line(text)]
     result = _read_grid(page, lines, memory) or _read_words(lines, memory)
     if result.preamble is not None:
         printed_above = set(result.preamble.split("\n"))
@@ -90,7 +99,7 @@ def _text(line: list[dict[str, Any]]) -> str:
 
 
 def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows | None:
-    result = PageRows(preamble=None)
+    result = PageRows(preamble=None, reader="grid")
     details: list[str] = []
     runs = _text_runs(page)
     for table in page.find_tables():
@@ -103,6 +112,7 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
                 fields = _infer_fields(cells) or list(memory.grid or fields)
             if is_table_heading({name for name in fields if name}):
                 memory.grid = _first_of_each(fields)
+                memory.heading = memory.heading or [_squash(text) for text in row]
                 if result.preamble is None:
                     above = [line for line in lines if line[0]["top"] < table.bbox[1]]
                     result.preamble = "\n".join([*map(_text, above), *details])
@@ -355,15 +365,17 @@ def _read_words(lines: list[list[dict[str, Any]]], memory: Memory) -> PageRows:
     result = PageRows(preamble=None)
     if heading:
         start, end, memory.columns = heading
+        memory.heading = memory.heading or [column.label for column in memory.columns]
         result.preamble = "\n".join(map(_text, lines[:start]))
         lines = lines[end:]
     if memory.columns:
         centred = _centred_rows(lines, memory)
         if centred is not None:
-            result.rows = centred
+            result.rows, result.reader = centred, "centred"
             return result
         result.carried = _carried_text(lines, memory)
         result.rows = list(_word_rows(lines, memory.columns))
+        result.reader = "words"
         _remember_text_edge(lines, memory)
     return result
 
@@ -393,7 +405,9 @@ def _heading_columns(lines: list[list[dict[str, Any]]]) -> list[Column]:
             merged.append([x0, x1, text])
     merged.sort()
     fields = _first_of_each(_name_columns([item[2] for item in merged]))
-    return [Column(name, item[0], item[1]) for name, item in zip(fields, merged, strict=True)]
+    return [
+        Column(name, item[0], item[1], item[2]) for name, item in zip(fields, merged, strict=True)
+    ]
 
 
 def _phrases(line: list[dict[str, Any]]) -> Iterator[tuple[float, float, str]]:

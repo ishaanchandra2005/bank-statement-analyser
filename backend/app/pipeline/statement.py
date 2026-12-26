@@ -82,7 +82,19 @@ class Account:
 
 
 @dataclass
+class Facts:
+    """How a file was read, for checking many files at once. Nothing of the customer."""
+
+    readers: list[str] = field(default_factory=list)  # per page: grid, words, centred or none
+    headings: list[str] = field(default_factory=list)  # the first table heading, as printed
+    characters: int = 0
+    checked: int = 0  # rows whose balance could be compared with the row before
+    wrong_figures: list[str] | None = None  # printed totals that differ; None if none to compare
+
+
+@dataclass
 class ParsedFile:
     accounts: list[Account]
     missing: MissingCounts
     mismatches: int  # rows whose balance does not follow from the row before
+    facts: Facts = field(default_factory=Facts)

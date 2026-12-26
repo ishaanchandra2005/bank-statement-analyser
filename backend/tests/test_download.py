@@ -34,9 +34,16 @@ def _upload(path: str, **more: Any) -> dict[str, Any]:
 
 def _listing() -> dl.Listing:
     listing = dl.Listing()
-    dl.add_row(listing, 1, "70", [_upload(FIRST, password="pw"), _upload("")])
-    dl.add_row(listing, 2, "70", [[_upload(FIRST)], {"deeper": _upload(SECOND)}])
-    dl.add_row(listing, 3, "71", [_upload(MISSING, pdfAnalyticsResponse={"a": 1})])
+    dl.add_row(listing, 1, "70", {"statement": [_upload(FIRST, password="pw"), _upload("")]})
+    dl.add_row(
+        listing, 2, "70", {"statement": [[_upload(FIRST)]], "additional": {"x": _upload(SECOND)}}
+    )
+    dl.add_row(
+        listing,
+        3,
+        "71",
+        {"refused": [_upload(MISSING, pdfAnalyticsResponse={"a": 1})], "additional": None},
+    )
     return listing
 
 
@@ -47,6 +54,7 @@ def test_rows_become_one_entry_per_file() -> None:
     assert (first.file_id, first.db_rows, first.survey_ids) == (FIRST[19:55], "1;2", "70")
     assert (second.extension, missing.extension) == ("pdf", "jpg")
     assert missing.file_id.startswith("p") and len(missing.file_id) == 25
+    assert (first.source, second.source, missing.source) == ("statement", "additional", "refused")
     assert listing.passwords == {first.file_id: "pw"}
     assert first.has_password and missing.has_response and not second.has_response
 
