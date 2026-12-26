@@ -51,7 +51,9 @@ def is_table_heading(fields: set[str]) -> bool:
 
 
 def parse_date(text: str) -> date | None:
-    match = DATE_AT_START.match(re.sub(r"\s+", " ", text))
+    clean = re.sub(r"\s+", " ", text)
+    # A date too wide for its column is wrapped after a separator: "12-03-" above "2026".
+    match = DATE_AT_START.match(clean) or DATE_AT_START.match(re.sub(r"([/.\-]) ", r"\1", clean))
     if not match:
         return None
     for fmt in DATE_FORMATS:
@@ -78,6 +80,16 @@ def parse_money(text: str) -> tuple[int, str | None] | None:
     if "dr" in after or "-" in before or "(" in before and ")" in after or after == "-":
         return paise, "D"
     return paise, "C" if "cr" in after else None
+
+
+def rounding_slack(text: str) -> int:
+    """By how many paise a printed amount can differ from the real one: 5 if it is printed
+    with one decimal, 50 if with none, 0 if with both."""
+    match = MONEY.search(re.sub(r"\s", "", text))
+    if not match or "E" in match.group():
+        return 0
+    decimals = len(match.group().partition(".")[2])
+    return {0: 50, 1: 5}.get(decimals, 0)
 
 
 def signed_money(text: str) -> int | None:

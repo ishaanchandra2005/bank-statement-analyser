@@ -10,7 +10,7 @@ import pdfplumber
 from app.pipeline.parsers.profile import find_account_number, read_profile
 from app.pipeline.parsers.summary import disagreements, is_summary_line, printed_figures
 from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
-from app.pipeline.parsers.values import parse_date, parse_money, signed_money
+from app.pipeline.parsers.values import parse_date, parse_money, rounding_slack, signed_money
 from app.pipeline.pdf_inspection import MIN_TEXT_CHARS
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
@@ -33,6 +33,7 @@ class Draft:
     is_marker: bool  # an opening or closing balance line
     has_time: bool
     minus: bool  # Dr or Cr is printed, and the amount also has a minus sign
+    slack: int = 0  # paise that the amount may be off, as it is printed rounded
 
 
 def read_sections(
@@ -108,7 +109,10 @@ def _build_transactions(
             previous = draft.balance
             continue
         if previous is not None and draft.balance is not None:
-            mismatches += previous + amount != draft.balance
+            change = draft.balance - previous
+            if amount != change and abs(change - amount) <= draft.slack:
+                amount = change  # printed rounded: the balances show the amount to the paisa
+            mismatches += amount != change
             if facts:
                 facts.checked += 1
         txns.append(_transaction(draft, amount, missing, aggregator))
@@ -168,6 +172,7 @@ def _draft(row: Row, missing: MissingCounts) -> Draft | None:
         is_marker,
         bool(re.search(r"\d[T ]\d{1,2}:\d{2}", row.get("date", ""))),
         bool(row.get("type") and re.match(r"\s*-\s*\d", row.get("amount", ""))),
+        rounding_slack(row.get("debit") or row.get("credit") or row.get("amount") or ""),
     )
 
 

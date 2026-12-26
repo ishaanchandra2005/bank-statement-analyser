@@ -424,3 +424,22 @@ def test_a_row_of_printed_totals_is_not_a_lost_transaction() -> None:
     undated = {"description": "UPI/X", "debit": "5.00", "balance": "95.00"}
     _build_transactions([totals | {"balance": "99.99 Cr"}, undated], missing)
     assert missing.start_date == 1
+
+
+def test_a_date_wrapped_after_its_separator_is_read() -> None:
+    assert parse_date("12-03- 2026") == date(2026, 3, 12)
+    assert parse_date("12/03/\n2026 x") == date(2026, 3, 12)
+    assert parse_date("12-03 2026") is None
+
+
+def test_an_amount_printed_rounded_is_taken_from_the_balances() -> None:
+    """One decimal is printed for the amounts, two for the balances."""
+    rows = [
+        {"date": "01-01-2026", "description": "A", "amount": "100.5(Cr)", "balance": "100.5(Cr)"},
+        {"date": "02-01-2026", "description": "B", "amount": "10.2(Dr)", "balance": "90.33(Cr)"},
+        {"date": "03-01-2026", "description": "C", "amount": "7(Cr)", "balance": "97.58(Cr)"},
+        {"date": "04-01-2026", "description": "D", "amount": "1.00(Dr)", "balance": "96.55(Cr)"},
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert [txn.amount for txn in txns] == [10050, -1017, 725, -100]
+    assert wrong == 1  # two decimals were printed for the last one, so it is not adjusted

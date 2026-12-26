@@ -20,3 +20,7 @@ One line per change. Numbers are counts of transactions unless stated.
   from the page before no longer makes the page look "centred".
 - Fix 2 (Union Bank, layout dc64c3ef, DROPPED_ROWS): a row of printed totals is not a lost
   transaction. Also: an empty grid cell no longer crashes the reader.
+- Fix 3 (Union Bank, layout 8f4d094d, NO_TABLE): a date wrapped after its separator ("12-03-" above
+  "2026") is read.
+- Fix 4 (same layout, BALANCE_BREAKS): amounts printed with fewer than two decimals are taken
+  from the balances when these show the amount to the paisa.
