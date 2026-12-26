@@ -34,6 +34,7 @@ class Draft:
     has_time: bool
     minus: bool  # Dr or Cr is printed, and the amount also has a minus sign
     slack: int = 0  # paise that the amount may be off, as it is printed rounded
+    undated: bool = False  # no date is printed; it has the date of the row before
 
 
 def read_sections(
@@ -90,7 +91,16 @@ def _starts_account(preamble: str, sections: list[tuple[str, list[Row]]]) -> boo
 def _build_transactions(
     rows: list[Row], missing: MissingCounts, aggregator: bool = False, facts: Facts | None = None
 ) -> tuple[list[Txn], int]:
-    drafts = [draft for row in rows if (draft := _draft(row, missing))]
+    drafts: list[Draft] = []
+    for row in rows:
+        if draft := _draft(row, missing, drafts[-1] if drafts else None):
+            drafts.append(draft)
+    # Amounts are rounded only where the statement prints every one of them that way.
+    if len({draft.slack for draft in drafts if draft.amount is not None}) != 1:
+        for draft in drafts:
+            draft.slack = 0
+    if facts:
+        _count_undated(drafts, facts)
     _apply_reversals(drafts)
     if _breaks(list(reversed(drafts))) < _breaks(drafts):  # newest first
         drafts.reverse()
@@ -120,6 +130,15 @@ def _build_transactions(
     return txns, mismatches
 
 
+def _count_undated(drafts: list[Draft], facts: Facts) -> None:
+    """A row without a date between two rows of the same day is of that day for certain."""
+    for index, draft in enumerate(drafts):
+        if draft.undated:
+            after = drafts[index + 1].booking_date if index + 1 < len(drafts) else None
+            facts.dates_from_neighbours += 1
+            facts.uncertain_dates += after != draft.booking_date
+
+
 def _settle_dates(drafts: list[Draft]) -> None:
     """A row dated after the row below it, whose balance shows that it came first, gets the
     date of that row. Otherwise sorting by date would break the running balance."""
@@ -146,19 +165,25 @@ def _add(balance: int | None, amount: int) -> int | None:
     return None if balance is None else balance + amount
 
 
-def _draft(row: Row, missing: MissingCounts) -> Draft | None:
+def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Draft | None:
     value_date = parse_date(row.get("value_date", ""))
     booking_date = parse_date(row.get("date", "")) or value_date
     amount, direction = _amount(row)
     balance = signed_money(row.get("balance", ""))
     description = row.get("description", "")
+    undated = booking_date is None
     if booking_date is None:
         totals = re.match(r"\W*(grand )?total", description, re.I) or any(
             is_summary_line(text) for text in row.values()
         )
-        if amount and balance is not None and not totals:
+        if not amount or balance is None or totals:
+            return None
+        # A row whose date was lost where the page ends, but whose balance follows from the
+        # row before: it is a transaction, made on that row's day or the next row's.
+        if not before or before.balance is None or abs(balance - before.balance) != amount:
             missing.start_date += 1
-        return None
+            return None
+        booking_date = before.booking_date
     is_marker = bool(NOT_A_TRANSACTION.match(description.replace(SPLIT_WORD, "")))
     if amount is None and not is_marker:
         missing.amount += 1
@@ -173,6 +198,7 @@ def _draft(row: Row, missing: MissingCounts) -> Draft | None:
         bool(re.search(r"\d[T ]\d{1,2}:\d{2}", row.get("date", ""))),
         bool(row.get("type") and re.match(r"\s*-\s*\d", row.get("amount", ""))),
         rounding_slack(row.get("debit") or row.get("credit") or row.get("amount") or ""),
+        undated,
     )
 
 

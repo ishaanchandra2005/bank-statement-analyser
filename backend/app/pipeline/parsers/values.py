@@ -7,10 +7,10 @@ from decimal import Decimal, InvalidOperation
 DATE_FORMATS = (
     "%d/%m/%Y %d/%m/%y %d-%m-%Y %d-%m-%y %d.%m.%Y %d.%m.%y %Y-%m-%d "
     "%d-%b-%Y %d-%b-%y %d/%b/%Y %d-%B-%Y"
-).split() + ["%d %b %Y", "%d %b %y", "%d %B %Y", "%b %d, %Y"]
+).split() + ["%d %b %Y", "%d %b %y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y"]
 DATE_PATTERN = (
     r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}-\d{2}-\d{2}"
-    r"|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{2,4}|[A-Za-z]{3} \d{1,2}, \d{4}"
+    r"|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{2,4}|[A-Za-z]{3,9} \d{1,2}, \d{4}"
 )
 DATE_AT_START = re.compile(rf"\s*({DATE_PATTERN})(?!\d)")
 MONEY_WORD = re.compile(
@@ -22,7 +22,7 @@ MONEY = re.compile(r"\d(?:\.\d+)?E\d{1,2}(?!\d)|\d[\d,]*(?:\.\d{1,2})?")
 # Checked in this order: "Value Date" must be tried before "Date", and so on.
 HEADINGS: list[tuple[str, re.Pattern[str]]] = [
     ("date", re.compile(r"^(transaction|txn) ?(timestamp|date ?& ?time|time)")),
-    ("balance", re.compile(r"\bbalance\b|^bal\b")),
+    ("balance", re.compile(r"balance\b|^bal\b")),  # also "RunningBalance", with its space lost
     ("value_date", re.compile(r"^val(ue)?\.? ?(dt|date)")),
     ("type", re.compile(r"^(dr ?/ ?cr|cr ?/ ?dr|type|txn type|transaction type)\.?$")),
     ("amount", re.compile(r"(withdrawal|debit|dr).*(deposit|credit|cr)")),
@@ -52,6 +52,8 @@ def is_table_heading(fields: set[str]) -> bool:
 
 def parse_date(text: str) -> date | None:
     clean = re.sub(r"\s+", " ", text)
+    # "March12, 2026": the month is printed against the day
+    clean = re.sub(r"^ ?([A-Za-z]{3,9}) ?(\d{1,2}), ?(\d{4})", r"\1 \2, \3", clean)
     # A date too wide for its column is wrapped after a separator: "12-03-" above "2026".
     match = DATE_AT_START.match(clean) or DATE_AT_START.match(re.sub(r"([/.\-]) ", r"\1", clean))
     if not match:

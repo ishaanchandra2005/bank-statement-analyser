@@ -39,8 +39,9 @@ READ = (VERIFIED, NEEDS_FIX, UNVERIFIABLE, UNKNOWN_BANK)
 COLUMNS = [
     "file_id", "source", "status", "cause", "bank", "layout_id", "reader", "fields", "pages",
     "accounts", "rows", "breaks", "dropped_amount", "dropped_type", "dropped_date",
-    "missing_value_date", "missing_balance", "checked", "seconds", "duplicate_of", "sha256",
-    "account_hashes", "first_date", "last_date", "account_periods", "headings",
+    "missing_value_date", "missing_balance", "checked", "dates_from_neighbours",
+    "uncertain_dates", "seconds", "duplicate_of", "sha256", "account_hashes", "first_date",
+    "last_date", "account_periods", "headings",
 ]  # fmt: skip
 
 
@@ -99,6 +100,8 @@ def _examine(path: Path, password: str) -> Json:
         "missing_value_date": missing.value_date,
         "missing_balance": missing.balance,
         "checked": facts.checked,
+        "dates_from_neighbours": facts.dates_from_neighbours,
+        "uncertain_dates": facts.uncertain_dates,
         "reader": reader,
         "fields": "|".join(_fields(facts.headings)),
         "headings": " | ".join(facts.headings),
@@ -135,6 +138,8 @@ def judge(result: Json, wrong_figures: list[str] | None) -> tuple[str, str]:
     if result["checked"] and unchecked > 0:
         causes.append("SOME_ROWS_WITHOUT_BALANCE")
     causes += [f"PRINTED_{label.upper()}_DIFFERS" for label in wrong_figures or []]
+    if result.get("uncertain_dates"):
+        causes.append("DATE_NOT_PRINTED")
     if causes:
         return NEEDS_FIX, "+".join(causes)
     if not result["checked"] and wrong_figures is None:

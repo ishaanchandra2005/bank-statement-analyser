@@ -90,6 +90,8 @@ class Facts:
     characters: int = 0
     text_pages: int = 0  # pages with text that can be read
     image_pages: int = 0  # pages that are only a picture
+    dates_from_neighbours: int = 0  # rows without a printed date, dated by the row before
+    uncertain_dates: int = 0  # of those, the rows whose neighbours have different dates
     checked: int = 0  # rows whose balance could be compared with the row before
     wrong_figures: list[str] | None = None  # printed totals that differ; None if none to compare
 

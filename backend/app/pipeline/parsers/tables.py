@@ -61,6 +61,8 @@ class Memory:
     columns: list[Column] | None = None
     centred: bool | None = None  # narrations are centred on their date, not below it
     text_x0: float | None = None  # left edge of the last narration
+    grid_columns: list[Column] | None = None  # where the columns of the last grid are
+    cut_date: str = ""  # the date of a row whose other half is on the next page
     heading: list[str] = field(default_factory=list)  # the first heading, as printed
     summary: list[str] = field(default_factory=list)  # lines with a printed balance or total
     characters: int = 0
@@ -73,7 +75,11 @@ def read_page(page: Any, memory: Memory) -> PageRows:
     texts = [_text(line) for line in lines]
     memory.characters += sum(map(len, texts))
     memory.summary += [text for text in texts if is_summary_line(text)]
-    result = _read_grid(page, lines, memory) or _read_words(lines, memory)
+    result = _read_grid(page, lines, memory)
+    if result is None:
+        # A grid that misses rows of the page: read the page by the places of its columns.
+        memory.columns = memory.columns or memory.grid_columns
+        result = _read_words(lines, memory)
     if result.preamble is not None:
         printed_above = set(result.preamble.split("\n"))
         above = [line for line in lines if _text(line) in printed_above]
@@ -104,8 +110,8 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
     result = PageRows(preamble=None, reader="grid")
     details: list[str] = []
     runs = _text_runs(page)
-    tables = page.find_tables()
-    for table in tables:
+    used: dict[int, Any] = {}  # the tables that hold transactions, not a frame around the page
+    for table in page.find_tables():
         cells = [[cell or "" for cell in row] for row in table.extract()]
         boxes = [row.cells for row in table.rows]
         details.extend(_label_lines(_cells_from_page(cells, boxes, page)))
@@ -120,20 +126,112 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
                     above = [line for line in lines if line[0]["top"] < table.bbox[1]]
                     result.preamble = "\n".join([*map(_text, above), *details])
             elif memory.grid and len(row) == len(memory.grid):
+                used[id(table)] = table
+                memory.grid_columns = memory.grid_columns or _columns_of(memory.grid, row_boxes)
                 result.rows.append(
                     _grid_row(memory.grid, _repair(row, row_boxes, memory.grid, runs))
                 )
+            elif memory.grid_columns and _same_grid(row_boxes, memory.grid_columns):
+                # a column that is empty on this page has no lines of its own here
+                used[id(table)] = table
+                result.rows.append(_row_in(lines, row_boxes, memory.grid_columns))
     # Several dates in one cell: only the columns are ruled, so rows cannot be told apart.
     if not result.rows or any(_date_count(row.get("date", "")) > 1 for row in result.rows):
         return None
-    if _dated_lines_outside(lines, tables):
-        return None
+    tables = list(used.values())
+    outside = _dated_lines_outside(lines, tables)
+    top, bottom = _extent(tables)
+    at_an_edge = all(not top <= line[0]["top"] <= bottom for line in outside)
+    if outside and (len(outside) > 2 or not at_an_edge or not memory.grid_columns):
+        return None  # the boxes shade some of the rows; they are not a grid
+    columns = memory.grid_columns or []
+    first = [_row_at(line, columns) for line in outside if line[0]["top"] < top]
+    last = [_row_at(line, columns) for line in outside if line[0]["top"] > bottom]
+    if result.preamble is None and not first and columns:
+        first = _second_half(lines, top, columns, memory)
+    result.rows = [*first, *result.rows, *last]
+    memory.cut_date = _lone_date(lines, bottom) if columns else ""
     return result
 
 
-def _dated_lines_outside(lines: list[list[dict[str, Any]]], tables: list[Any]) -> bool:
-    """Whether a transaction line lies outside every drawn box, starting where the dates inside
-    the boxes start. The boxes then only shade some of the rows and are not a grid."""
+def _extent(tables: list[Any]) -> tuple[float, float]:
+    return min(table.bbox[1] for table in tables), max(table.bbox[3] for table in tables)
+
+
+def _columns_of(fields: list[str | None], boxes: list[Any]) -> list[Column] | None:
+    """The columns of a grid row, for reading by word position where the grid ends."""
+    if any(box is None for box in boxes):
+        return None
+    return [Column(name, box[0], box[2]) for name, box in zip(fields, boxes, strict=True)]
+
+
+def _same_grid(boxes: list[Any], columns: list[Column]) -> bool:
+    """Whether a row with fewer cells is a row of the same grid: it ends where the grid ends,
+    and each of its cells starts where a column starts. The lines of a column that is empty
+    on a page, or of the first column, may not be drawn there."""
+    if not 2 < len(boxes) < len(columns) or any(box is None for box in boxes):
+        return False
+    starts = [column.x0 for column in columns]
+    near = max(2.0, 0.01 * (columns[-1].x1 - starts[0]))  # the lines shift a little by page
+    return abs(boxes[-1][2] - columns[-1].x1) <= near and all(
+        any(abs(box[0] - start) <= near for start in starts) for box in boxes
+    )
+
+
+def _row_in(lines: list[list[dict[str, Any]]], boxes: list[Any], columns: list[Column]) -> Row:
+    top, bottom = min(box[1] for box in boxes), max(box[3] for box in boxes)
+    words = [
+        word
+        for line in lines
+        for word in line
+        if top <= (word["top"] + word["bottom"]) / 2 < bottom
+    ]
+    return _row_at(words, columns)
+
+
+def _row_at(line: list[dict[str, Any]], columns: list[Column]) -> Row:
+    """A row printed just outside the drawn grid, from the places of its words."""
+    row: Row = {}
+    for word in line:
+        middle = (word["x0"] + word["x1"]) / 2
+        name = next((c.field for c in columns if c.field and c.x0 <= middle < c.x1), None)
+        if name:
+            row[name] = f"{row[name]} {word['text']}" if name in row else word["text"]
+    return row
+
+
+def _second_half(
+    lines: list[list[dict[str, Any]]], top: float, columns: list[Column], memory: Memory
+) -> list[Row]:
+    """A row cut in two by the end of a page: its date was the last line of the page before,
+    and the rest is the line above this page's grid."""
+    before = [line for line in lines if line[0]["top"] < top - 2]
+    if not before:
+        return []
+    row = _row_at(before[-1], columns)
+    amounts = [row.get(name, "") for name in ("debit", "credit", "amount")]
+    whole = MONEY_WORD.match(row.get("balance", "").replace(" ", "")) and any(
+        MONEY_WORD.match(text.replace(" ", "")) for text in amounts
+    )
+    if not whole or parse_date(row.get("date", "")):
+        return []
+    return [row | {"date": memory.cut_date}] if memory.cut_date else [row]
+
+
+def _lone_date(lines: list[list[dict[str, Any]]], bottom: float) -> str:
+    """The date of a row that continues on the next page, if the line below the grid is one."""
+    after = [line for line in lines if line[0]["top"] > bottom - 2]
+    match = after and re.fullmatch(
+        r"(\d{1,2})\W{0,3}(\d{1,2})\W{0,3}(\d{4})( \d{1,2}:\d{2}(:\d{2})?)?", _text(after[0])
+    )
+    return "{}-{}-{}".format(*match.groups()[:3]) if match else ""
+
+
+def _dated_lines_outside(
+    lines: list[list[dict[str, Any]]], tables: list[Any]
+) -> list[list[dict[str, Any]]]:
+    """The transaction lines outside every drawn box that start where the dates inside the
+    boxes start."""
 
     def inside(line: list[dict[str, Any]]) -> bool:
         top = line[0]["top"]
@@ -145,10 +243,11 @@ def _dated_lines_outside(lines: list[list[dict[str, Any]]], tables: list[Any]) -
         if parse_date(_text(line)) and any(MONEY_WORD.match(word["text"]) for word in line[1:])
     ]
     starts = [line[0]["x0"] for line in dated if inside(line)]
-    return any(
-        not inside(line) and any(abs(line[0]["x0"] - start) <= 3 for start in starts)
+    return [
+        line
         for line in dated
-    )
+        if not inside(line) and any(abs(line[0]["x0"] - start) <= 3 for start in starts)
+    ]
 
 
 def _name_columns(headings: list[str]) -> list[str | None]:

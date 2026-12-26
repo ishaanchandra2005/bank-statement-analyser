@@ -24,3 +24,15 @@ One line per change. Numbers are counts of transactions unless stated.
   "2026") is read.
 - Fix 4 (same layout, BALANCE_BREAKS): amounts printed with fewer than two decimals are taken
   from the balances when these show the amount to the paisa.
+- Fix 5 (layout a7a819a3, NO_TABLE): headings whose space is lost ("RunningBalance") are known.
+- Fix 6 (layout 1277eb39, NO_TABLE): dates with a full month name against the day ("March12, 2026").
+- Fix 7 (Union Bank, layout 373a6987, BALANCE_BREAKS + PRINTED_CLOSING_DIFFERS; pages printed
+  from the bank's site): a row printed just outside the grid, a row cut in two by the page end,
+  and a page whose grid lacks the lines of the first or of an empty column are read with the grid.
+  A row whose date is lost at the page end is kept when its balance follows from the row before;
+  if its two neighbours have different dates the file is marked DATE_NOT_PRINTED.
+- Fix 4 narrowed: amounts are taken from the balances only where the statement prints every
+  amount rounded the same way (17 Account Aggregator rows had got worse; they are back).
+- Check after fixes 3-7: tests 188 pass; Pdf Analytics set unchanged (79.76% of all cells,
+  Transactions 82.82%); Account Aggregator set 223,472 of 223,480 rows on date+amount+balance
+  (the 8 are as before); 251 sample files: 17 more VERIFIED, none that was VERIFIED got worse.

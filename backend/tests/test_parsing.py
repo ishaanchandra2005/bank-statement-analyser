@@ -437,9 +437,146 @@ def test_an_amount_printed_rounded_is_taken_from_the_balances() -> None:
     rows = [
         {"date": "01-01-2026", "description": "A", "amount": "100.5(Cr)", "balance": "100.5(Cr)"},
         {"date": "02-01-2026", "description": "B", "amount": "10.2(Dr)", "balance": "90.33(Cr)"},
-        {"date": "03-01-2026", "description": "C", "amount": "7(Cr)", "balance": "97.58(Cr)"},
-        {"date": "04-01-2026", "description": "D", "amount": "1.00(Dr)", "balance": "96.55(Cr)"},
+        {"date": "03-01-2026", "description": "C", "amount": "7.0(Cr)", "balance": "97.58(Cr)"},
+        {"date": "04-01-2026", "description": "D", "amount": "1.1(Dr)", "balance": "96.50(Cr)"},
     ]
     txns, wrong = _build_transactions(rows, MissingCounts())
-    assert [txn.amount for txn in txns] == [10050, -1017, 725, -100]
-    assert wrong == 1  # two decimals were printed for the last one, so it is not adjusted
+    assert [txn.amount for txn in txns] == [10050, -1017, 700, -108]
+    assert wrong == 1  # the third is off by more than a rounded decimal, so it is not adjusted
+
+    # Where some amounts are printed in full, a short one is exact: "7" is seven rupees.
+    rows[3]["amount"] = "1.08(Dr)"
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert [txn.amount for txn in txns] == [10050, -1020, 700, -108]
+    assert wrong == 2
+
+
+def test_headings_with_their_space_lost_and_dates_with_a_month_name() -> None:
+    assert heading_field("RunningBalance") == "balance"
+    assert heading_field("ValueDate") == "value_date"
+    assert parse_date("March12, 2026") == date(2026, 3, 12)
+    assert parse_date("Sep 5, 2026 x") == date(2026, 9, 5)
+
+
+def test_a_row_without_a_date_is_dated_by_the_row_before_if_its_balance_follows() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: str, credit: str, balance: str) -> dict[str, str]:
+        return {"date": day, "description": "X", "credit": credit, "balance": balance}
+
+    rows = [row("01/01/2026", "10.00", "10.00"), row("", "5.00", "15.00")]
+    facts, missing = Facts(), MissingCounts()
+    txns, wrong = _build_transactions(
+        [*rows, row("01/01/2026", "1.00", "16.00")], missing, facts=facts
+    )
+    assert [txn.booking_date.day for txn in txns] == [1, 1, 1] and wrong == 0
+    assert (facts.dates_from_neighbours, facts.uncertain_dates, missing.start_date) == (1, 0, 0)
+
+    facts = Facts()
+    _build_transactions([*rows, row("03/01/2026", "1.00", "16.00")], MissingCounts(), facts=facts)
+    assert (facts.dates_from_neighbours, facts.uncertain_dates) == (1, 1)
+
+    missing = MissingCounts()  # the balance does not follow: the row stays out and is counted
+    txns, _ = _build_transactions([rows[0], row("", "5.00", "99.00")], missing)
+    assert (len(txns), missing.start_date) == (1, 1)
+
+
+def _edge_statement(path: Path) -> None:
+    """A grid on two pages. On the second, the first row is printed above the grid's top line,
+    as when a browser prints a page of a bank's site."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    edges = (40, 125, 325, 395, 475, 560)
+    canvas = Canvas(str(path))
+    balance = 0
+
+    def grid(top: float, rows: int) -> None:
+        for step in range(rows + 1):
+            canvas.line(edges[0], top - 20 * step, edges[-1], top - 20 * step)
+        for x in edges:
+            canvas.line(x, top, x, top - 20 * rows)
+
+    def row(y: float, number: int) -> None:
+        nonlocal balance
+        balance += 10 * number
+        cells = (
+            f"{number:02d}/01/2026",
+            f"UPI/P{number}",
+            "",
+            f"{10 * number}.00",
+            f"{balance}.00",
+        )
+        for x, text in zip(edges, cells, strict=False):
+            canvas.drawString(x + 5, y, text)
+
+    canvas.drawString(50, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    grid(760, 4)
+    for x, text in zip(edges, ("Date", "Particulars", "Debit", "Credit", "Balance"), strict=False):
+        canvas.drawString(x + 5, 746, text)
+    for number in (1, 2, 3):
+        row(746 - 20 * number, number)
+    canvas.showPage()
+    row(766, 4)  # above the grid
+    grid(760, 3)
+    for number in (5, 6, 7):
+        row(746 - 20 * (number - 5), number)
+    canvas.save()
+
+
+def test_a_row_printed_just_above_the_grid_is_read_with_it(tmp_path: Path) -> None:
+    path = tmp_path / "edge.pdf"
+    _edge_statement(path)
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.description for txn in account.txns] == [f"UPI/P{n}" for n in range(1, 8)]
+    assert (parsed.mismatches, parsed.facts.checked) == (0, 6)
+    assert set(parsed.facts.readers) == {"grid"}
+
+
+def test_a_page_whose_grid_lacks_the_first_column_lines_is_still_read_as_a_grid(
+    tmp_path: Path,
+) -> None:
+    from reportlab.pdfgen.canvas import Canvas
+
+    edges = (40, 125, 325, 395, 475, 560)
+    path = tmp_path / "narrow.pdf"
+    canvas = Canvas(str(path))
+    balance = 0
+
+    def grid(columns: tuple[int, ...], rows: int) -> None:
+        for step in range(rows + 1):
+            canvas.line(columns[0], 760 - 20 * step, columns[-1], 760 - 20 * step)
+        for x in columns:
+            canvas.line(x, 760, x, 760 - 20 * rows)
+
+    def row(y: float, number: int) -> None:
+        nonlocal balance
+        balance += 10 * number
+        cells = (
+            f"{number:02d}/01/2026",
+            f"UPI/P{number}",
+            "",
+            f"{10 * number}.00",
+            f"{balance}.00",
+        )
+        for x, text in zip(edges, cells, strict=False):
+            canvas.drawString(x + 5, y, text)
+
+    canvas.drawString(50, 800, "SYNTHETIC BANK   Account No: 99000000123")
+    grid(edges, 4)
+    for x, text in zip(edges, ("Date", "Particulars", "Debit", "Credit", "Balance"), strict=False):
+        canvas.drawString(x + 5, 746, text)
+    for number in (1, 2, 3):
+        row(746 - 20 * number, number)
+    canvas.showPage()
+    grid((edges[1] + 1, *edges[2:-1], edges[-1] + 2), 3)  # no line left of the dates
+    for number in (4, 5, 6):
+        row(746 - 20 * (number - 4), number)
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.booking_date.day for txn in account.txns] == [1, 2, 3, 4, 5, 6]
+    assert [txn.amount for txn in account.txns] == [1000 * n for n in range(1, 7)]
+    assert (parsed.mismatches, parsed.facts.checked) == (0, 5)
+    assert set(parsed.facts.readers) == {"grid"}
