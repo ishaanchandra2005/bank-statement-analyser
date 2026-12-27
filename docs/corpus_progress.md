@@ -108,3 +108,13 @@ One line per change. Numbers are counts of transactions unless stated.
   month-first dates without a comma (Mar 12 2026) are read; the first amount of a Tamilnad
   Mercantile statement is found from the printed opening balance.
 - Check after fix 37: tests 221 pass; both compare sets unchanged.
+- Final runs (2026-12-27/28): runs 2 and 3 on the code of fix 37 were identical for all 2,932
+  files. A control character in a narration then stopped one Excel report: such characters are
+  dropped when a page is read (one file's account text changed, nothing else). Runs 4 and 5 on
+  that code, with 1,500 seconds per file, were identical: of 2,776 different files 2,149
+  VERIFIED (1,231 before), 108 NEEDS_FIX (641), 67 UNKNOWN_BANK (242), 15 NO_TABLE (213),
+  0 CRASH (16), 0 TIMEOUT (2). 298 scanned, 65 not downloadable, 31 without a password.
+- Orchestrator results: account numbers are masked in its Excel files, so only byte-identical
+  PDFs are linked: 4 files. Their 3,337 transactions all agree by date, amount and balance.
+- Our Excel report is written for each of the 2,325 files with rows: data/reports/<file id>.xlsx.
+  Report: data/corpus_report.xlsx. Files without a result, to fetch: data/corpus/no_result.csv.
