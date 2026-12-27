@@ -59,8 +59,14 @@ def disagreements(txns: list[Txn], figures: dict[str, list[int]]) -> list[str] |
         compared.append(label)
         totals = label in ("debits", "credits")
         options = {abs(item) for item in printed} if totals else set(printed)
-        if value not in options and not (totals and value == sum(map(abs, printed))):
-            wrong.append(label)
+        if value in options or (totals and value == sum(map(abs, printed))):
+            continue
+        # A bank that adds up in floating point prints a total that is some paise off: one
+        # paisa for every hundred rows at most. The rows themselves are checked to the paisa.
+        slack = max(1, len(txns) // 100)
+        if totals and any(abs(value - option) <= slack for option in options):
+            continue
+        wrong.append(label)
     # The printed opening balance and both totals prove the last balance that was read; a
     # closing balance that differs from it then contradicts the statement's own totals.
     if wrong == ["closing"] and {"opening", "debits", "credits"} <= set(compared):

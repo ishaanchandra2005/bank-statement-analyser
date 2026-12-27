@@ -26,6 +26,10 @@ def test_status_of_a_file_that_was_read() -> None:
     assert rc.judge(_result(checked=0), None) == (rc.UNVERIFIABLE, "NO_BALANCE_OR_TOTALS")
     assert rc.judge(_result(checked=0), []) == (rc.VERIFIED, "BY_PRINTED_TOTALS")
     assert rc.judge(_result(bank="UNKNOWN BANK"), None) == (rc.UNKNOWN_BANK, "")
+    # The balances prove every amount; only the day of some rows is not printed.
+    undated = _result(uncertain_dates=2)
+    assert rc.judge(undated, None) == (rc.VERIFIED, "DATE_OF_SOME_ROWS_NOT_PRINTED")
+    assert rc.judge(undated | {"breaks": 1}, None) == (rc.NEEDS_FIX, "BALANCE_BREAKS")
 
 
 def test_layout_id_ignores_case_digits_and_spacing() -> None:

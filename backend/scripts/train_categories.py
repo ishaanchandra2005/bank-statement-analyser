@@ -3,11 +3,13 @@
   uv run --with torch --with openpyxl python -m scripts.train_categories [--check]
 
 --check keeps a fifth of the customers out of the training and measures on them; without it
-all are used and data/category_model.npz is written. Customers in data/pdf_analytics_check
-are never trained on, so comparing with those results stays a fair test.
+all are used and data/category_model.npz is written. Customers in data/pdf_analytics_check,
+and those on the "holdout" side of data/orchestrator_pdf/holdout.csv, are never trained on, so
+comparing with those results stays a fair test.
 """
 
 import argparse
+import csv
 import json
 import random
 import re
@@ -171,6 +173,14 @@ def main() -> None:
     paths = sorted((DATA / "category_training").glob("*.xlsx"))
     paths += sorted((DATA / "orchestrator_check").glob("*/orchestrator.json"))
     tests = sorted((DATA / "pdf_analytics_check").glob("*/orchestrator.xlsx"))
+    # Results linked to S3 files by request ID: the side kept for testing is never trained on.
+    linked = DATA / "orchestrator_pdf"
+    if (linked / "holdout.csv").exists():
+        with (linked / "holdout.csv").open(newline="") as handle:
+            for request, side in list(csv.reader(handle))[1:]:
+                (tests if side == "holdout" else paths).append(
+                    linked / "results" / f"{request}.xlsx"
+                )
     with ProcessPoolExecutor(6) as pool:
         read = list(pool.map(samples, paths))
         testers = {s[0] for rows in pool.map(samples, tests) for s in rows}

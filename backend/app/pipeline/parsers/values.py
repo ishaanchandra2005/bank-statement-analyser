@@ -20,11 +20,9 @@ MONEY_WORD = re.compile(
 # Large amounts are sometimes printed in scientific notation: 1.28E7 is 1.28 crore.
 # Less than a rupee may be printed without its zero: ".35". After "Rs" the dot ends the word.
 CURRENCY_MARK = re.compile(r"(?<![a-z])(?:inr|rs\.?|₹)\s*[-+(]?\s*\.?\d", re.I)
-MONEY = re.compile(
-    r"\d(?:\.\d+)?E\d{1,2}(?!\d)|\d[\d,]*(?:\.\d{1,2})?|(?<![\d.])(?<!rs)\.\d{2}(?![\d,.])", re.I
-)
-
-PLAIN_MONEY = re.compile(r"\d[\d,]*(?:\.\d{1,2})?|(?<![\d.])(?<!rs)\.\d{2}(?![\d,.])", re.I)
+# ".50" is half a rupee, and so is ".5" where a statement drops the zeros at the end.
+PLAIN_MONEY = re.compile(r"\d[\d,]*(?:\.\d{1,2})?|(?<![\d.])(?<!rs)\.\d{1,2}(?![\d,.])", re.I)
+MONEY = re.compile(r"\d(?:\.\d+)?E\d{1,2}(?!\d)|" + PLAIN_MONEY.pattern, re.I)
 SCIENTIFIC = re.compile(r"\D*\d(?:\.\d+)?E\d{1,2}\D*", re.I)  # the whole text is one such number
 
 # Checked in this order: "Value Date" must be tried before "Date", and so on.
@@ -43,8 +41,8 @@ HEADINGS: list[tuple[str, re.Pattern[str]]] = [
             r"^((txn|tran|trans|transaction|post|posting|booking)\.? ?)?(posted )?(date|dt)\b"
         ),
     ),
-    ("description", re.compile(r"narration|description|particular|remarks|details")),
-    ("ref", re.compile(r"\bref|cheque|chq|utr|instrument|transaction id|tran id")),
+    ("description", re.compile(r"nar+ation|description|particular|remarks|details")),
+    ("ref", re.compile(r"\bref|cheque|chq|utr|instr|transaction id|tran id")),
     ("amount", re.compile(r"\bamount\b|\bamt\b")),
 ]
 

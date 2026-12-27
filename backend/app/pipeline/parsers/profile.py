@@ -9,9 +9,26 @@ from app.pipeline.parsers.values import DATE_PATTERN, parse_date
 from app.pipeline.statement import Profile
 from app.settings import BACKEND_DIR
 
-ACCOUNT = re.compile(
+# "Account No: 123..."
+ACCOUNT_PLAIN = re.compile(
     r"\b(?:a/?c|account|acct)\.?\s*(?:no|number|num)?\b\.?\s*[:\-]?\s*([\dXx*]{4,}\d{3,})\b", re.I
 )
+# also "A/c No (15 digit): 123..." and "Account No : SB-123..."
+ACCOUNT = re.compile(
+    r"\b(?:a/?c|account|acct)\.?\s*(?:no|number|num)?\b\.?\s*(?:\([^)\n]{0,20}\)\s*)?[:\-]?\s*"
+    r"(?:[A-Z]{2,4}[-/])?([\dXx*]{4,}\d{3,})\b",
+    re.I,
+)
+# "Account Statement for 123..." and "Statement of Account 123..."
+ACCOUNT_IN_TITLE = re.compile(
+    r"\b(?:account statement|statement of (?:the )?account)\s+(?:for|of|no\.?)?\s*:?\s*"
+    r"(\d{9,18})\b",
+    re.I,
+)
+ACCOUNT_LABEL = re.compile(r"\b(?:a/?c|account|acct)\.?\s*(?:no|number|num)\b", re.I)
+# A line that holds nothing but a long number, or a row of a small table that starts with one
+NUMBER_ALONE = re.compile(r"^\s*:?\s*(\d{11,18})\s*$")
+NUMBER_FIRST = re.compile(r"^\s*(\d{11,18})\s+\S")
 IFSC = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
 PAN = re.compile(r"\b[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]\b")
 EMAIL = re.compile(r"[\w.+*-]+@[\w-]+\.[\w.]+")
@@ -58,9 +75,31 @@ def _banks() -> list[tuple[str, str, list[str]]]:
     return [(name, bank["ifsc"], bank["names"]) for name, bank in banks.items()]
 
 
-def find_account_number(text: str) -> str:
-    match = ACCOUNT.search(text)
-    return match.group(1).upper() if match else ""
+def find_account_number(text: str, labelled_only: bool = False) -> str:
+    """The account number. With `labelled_only`, only one printed right after its label: a
+    number found any other way is too weak a sign that another account begins."""
+    match = ACCOUNT_PLAIN.search(text)
+    if match or labelled_only:
+        return match.group(1).upper() if match else ""
+    other = ACCOUNT.search(text) or ACCOUNT_IN_TITLE.search(text)
+    return other.group(1).upper() if other else _number_apart_from_its_label(text)
+
+
+def _number_apart_from_its_label(text: str) -> str:
+    """The number of a label that has no number after it: printed alone on the line above or
+    below (two columns read as lines), or first in the row under a line of headings."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        label = ACCOUNT_LABEL.search(line)
+        if not label:
+            continue
+        for near in (index - 1, index + 1):
+            if 0 <= near < len(lines) and (alone := NUMBER_ALONE.match(lines[near])):
+                return alone.group(1)
+        heading = not re.search(r"\d", line) and index + 1 < len(lines)
+        if heading and (first := NUMBER_FIRST.match(lines[index + 1])):
+            return first.group(1)
+    return ""
 
 
 def read_profile(text: str) -> Profile:

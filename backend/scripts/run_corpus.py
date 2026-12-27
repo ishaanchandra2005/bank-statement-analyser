@@ -155,15 +155,17 @@ def judge(result: Json, wrong_figures: list[str] | None) -> tuple[str, str]:
     if result["checked"] and unchecked > 0:
         causes.append("SOME_ROWS_WITHOUT_BALANCE")
     causes += [f"PRINTED_{label.upper()}_DIFFERS" for label in wrong_figures or []]
-    if result.get("uncertain_dates"):
-        causes.append("DATE_NOT_PRINTED")
     if causes:
         return NEEDS_FIX, "+".join(causes)
     if not result["checked"] and wrong_figures is None:
         return UNVERIFIABLE, "NO_BALANCE_OR_TOTALS"
     if "UNKNOWN BANK" in result["bank"]:
         return UNKNOWN_BANK, ""
-    return VERIFIED, "" if result["checked"] else "BY_PRINTED_TOTALS"
+    if not result["checked"]:
+        return VERIFIED, "BY_PRINTED_TOTALS"
+    # Every amount is proven by the balances. A row without a printed date, between rows of
+    # two different days, is of one of those days: which one, the statement does not say.
+    return VERIFIED, "DATE_OF_SOME_ROWS_NOT_PRINTED" if result.get("uncertain_dates") else ""
 
 
 def _fields(headings: list[str]) -> list[str]:

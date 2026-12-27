@@ -87,14 +87,25 @@ def _dashed_upi_party(rest: str) -> tuple[str, str]:
     return _words(name), _words(handle[0]) if handle else ""
 
 
+SEPARATED = re.compile(r"[/*|:@-]")
+MODE_BEFORE_NAME = re.compile(r"(NEFT|RTGS|IMPS) [A-Za-z][^/]*?/", re.I)
+UPI_BY_REFERENCE = re.compile(r"UPI/RRN \d+", re.I)  # "UPI/RRN <reference>/...": no name
+
+
 def counterparty(description: str) -> str:
     """The first part of the narration that looks like a name rather than a code."""
+    if UPI_BY_REFERENCE.match(description):
+        return ""
     name, handle = upi_party(description)
     if name or handle:
         return (name or handle).upper()
     if UPI_START.search(description):
         return ""
+    if not SEPARATED.search(description) and mode_label(description) == "OTHER":
+        return ""  # a plain sentence: CRIF names nobody
     description = re.sub(r"\bNEFT [A-Z]+\d+ ", "", description)
+    if MODE_BEFORE_NAME.match(description):  # "NEFT SOME NAME /BANK/REF"
+        description = description.split(" ", 1)[1]
     description = re.sub(r" [A-Z]{4,5}[A-Z0-9]*\d{3,}$", "", description)  # NEFT reference
     for part in re.split(r"[/*|:]|(?<=\S)-|-(?=\S)", description):
         name = _words(part)
@@ -118,12 +129,13 @@ def party_name(description: str, name: str) -> str:
 MODE_LABELS = [
     ("REVERSAL", r"^rev:|\brvsl\b|\breversal\b"),
     ("SWEEP", r"^sweep\b"),
-    ("AEPS", r"^aeps\b"),
+    ("AEPS", r"^aeps\b|-aeps-"),
     ("PCD", r"^pcd/"),
     ("ECOM", r"^ecom\b"),
     ("ATD", r"^atd/"),
     ("MBK", r"^mbk/"),
-    ("MB_TRANSFER", r"^mb/"),
+    ("IMPS", r"^mb/imps/"),
+    ("MB_TRANSFER", r"^mo?b/"),
     ("UPI", r"\bupi(a[rb]|out|in)?\b|\bupi\d{9,}(dr|cr)"),
     ("NEFT", r"\bneft"),
     ("IMPS", r"\bimps(a[rb])?\b"),

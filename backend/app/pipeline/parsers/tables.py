@@ -7,6 +7,7 @@ cell; everything else is read by the position of each word under the headings.
 import re
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from typing import Any
 
 from app.pipeline.parsers.holder import find_details
@@ -538,14 +539,25 @@ def _first_of_each(fields: list[str | None]) -> list[str | None]:
 
 def _grid_row(fields: list[str | None], cells: list[str]) -> Row:
     # Line breaks are kept in descriptions: a word may have been split at one.
-    return {
+    row = {
         name: "\n".join(cell.splitlines()) if name == "description" else " ".join(cell.split())
         for name, cell in zip(fields, cells, strict=True)
         if name
     }
+    # "12-Mar-26 (13-Mar-26)" under "Date (Value Date)": the day it was entered, and in
+    # brackets the day it counts from.
+    both = BRACKETED_DATE.fullmatch(row.get("date", ""))
+    if both and "value_date" not in row:
+        row["date"], row["value_date"] = both.group(1).strip(), both.group(2).strip()
+    return row
+
+
+BRACKETED_DATE = re.compile(r"([^()]*\d[^()]*)\(([^()]*\d[^()]*)\)")
 
 
 def _date_count(text: str) -> int:
+    """How many rows' dates a cell holds. A date in brackets is the same row's value date."""
+    text = re.sub(r"\([^()]*\)", "", text)
     return len(
         re.findall(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}[- ][A-Za-z]{3}[- ]\d{2}", text)
     )
@@ -621,20 +633,60 @@ def _columns_without_heading(
         return None
     balances = [money[-1] for _line, money in full]
     amounts = [word for _line, money in full for word in money[:-1]]
+    # In large print the right edges of the balances waver by a part of a letter.
+    middle = sorted(word["x1"] for word in balances)[len(balances) // 2]
+    slack = max(3.0, 0.5 * max(word["bottom"] - word["top"] for word in balances))
+    in_line = [word for word in balances if abs(word["x1"] - middle) <= slack]
     edge = max(word["x1"] for word in balances)
     left = min(word["x0"] for word in balances)
-    if any(edge - word["x1"] > 3 for word in balances) or any(a["x1"] >= left for a in amounts):
+    if len(in_line) < 0.9 * len(balances) or any(a["x1"] >= left for a in amounts):
         return None
     dates = [line[0] for line, _money in full]
     first = min(word["x0"] for word in amounts)
+    last = max(word["x1"] for word in amounts)
+    split = _two_sides([money for _line, money in full], slack)
+    money_columns = [Column("amount", first, last, "Amount")]
+    if split:
+        names = ("debit", "credit") if split[1] else ("credit", "debit")
+        money_columns = [
+            Column(names[0], first, split[0], names[0].title()),
+            Column(names[1], split[0], last, names[1].title()),
+        ]
     columns = [
         Column("date", min(w["x0"] for w in dates), max(w["x1"] for w in dates), "Date"),
         Column("description", max(w["x1"] for w in dates) + 5, first - 5, "Description"),
-        Column("amount", first, max(word["x1"] for word in amounts), "Amount"),
+        *money_columns,
         Column("balance", left, edge, "Balance"),
     ]
     start = next(index for index, line in enumerate(lines) if line is rows[0][0])
     return max(0, start - 1), columns
+
+
+def _two_sides(rows: list[list[dict[str, Any]]], slack: float) -> tuple[float, bool] | None:
+    """Where the amounts of a table without a heading end at two places, one for money out
+    and one for money in: the place between the two, and whether money out is on the left.
+    The balances must say so for every row that they can be asked about, at least four rows
+    and both sides among them; otherwise there is one amount column and None is returned."""
+    edges = sorted(row[-2]["x1"] for row in rows)
+    gap, split = max((right - left, (left + right) / 2) for left, right in pairwise(edges))
+    if gap <= 4 * slack:
+        return None
+    seen = {(left, way): 0 for left in (True, False) for way in (1, -1)}
+    for above, row in pairwise(rows):
+        before, after = signed_money(above[-1]["text"]), signed_money(row[-1]["text"])
+        amount = parse_money(row[-2]["text"])
+        if None in (before, after) or not amount or len(row) != 2:
+            continue
+        change = (after or 0) - (before or 0)
+        if abs(change) == amount[0]:
+            seen[(row[-2]["x1"] < split, 1 if change > 0 else -1)] += 1
+    out_left = seen[(True, -1)] and seen[(False, 1)] and sum(seen.values()) >= 4
+    out_right = seen[(True, 1)] and seen[(False, -1)] and sum(seen.values()) >= 4
+    if out_left and not seen[(True, 1)] and not seen[(False, -1)]:
+        return split, True
+    if out_right and not seen[(True, -1)] and not seen[(False, 1)]:
+        return split, False
+    return None
 
 
 def _forwarded(lines: list[list[dict[str, Any]]], which: str) -> str:
@@ -728,10 +780,23 @@ def _heading_columns(lines: list[list[dict[str, Any]]]) -> list[Column]:
         else:
             merged.append([x0, x1, text])
     merged.sort()
+    merged = _with_no_joined(merged)
     fields = _first_of_each(_name_columns([item[2] for item in merged]))
     return [
         Column(name, item[0], item[1], item[2]) for name, item in zip(fields, merged, strict=True)
     ]
+
+
+def _with_no_joined(headings: list[list[Any]]) -> list[list[Any]]:
+    """ "Instr   No" printed wide apart is one heading, not a column "Instr" and a column "No"."""
+    joined: list[list[Any]] = []
+    for x0, x1, text in headings:
+        alone = text.lower().strip(". ") in ("no", "number")
+        if alone and joined and x0 - joined[-1][1] < 15 and " " not in joined[-1][2]:
+            joined[-1] = [joined[-1][0], x1, f"{joined[-1][2]} {text}"]
+        else:
+            joined.append([x0, x1, text])
+    return joined
 
 
 def _phrases(line: list[dict[str, Any]]) -> Iterator[tuple[float, float, str]]:

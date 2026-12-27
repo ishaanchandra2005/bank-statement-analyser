@@ -6,6 +6,8 @@ Orchestrator results are the Excel files in data/pdf_analytics_check and data/ca
 A result is linked to S3 files only when that is certain:
   1. sha256: the PDF kept with the result is, byte for byte, a file from S3
   2. account+period: the same full account number, first date, last date and number of rows
+  3. request id: the database kept Orchestrator's request ID for the file, and the workbook of
+     that request is in data/orchestrator_pdf/results
 Nothing is linked by file name or by a masked account number.
 
 Writes data/corpus/links.csv (one line per result) and data/corpus/no_result.csv (the readable
@@ -101,6 +103,31 @@ def link(
     return "", []
 
 
+def request_links(data: Path, manifest: dict[str, Json]) -> list[tuple[str, Path, list[str]]]:
+    """Results linked by Orchestrator's own request ID, which the database kept for the file.
+
+    data/orchestrator_pdf/id_links.csv names the request of each file, and results/ holds the
+    requests' workbooks. A request is used only when every statement sent with it is here.
+    """
+    folder = data / "orchestrator_pdf"
+    if not (folder / "id_links.csv").exists():
+        return []
+    files: dict[str, set[str]] = defaultdict(set)
+    statements: dict[str, int] = {}
+    with (folder / "id_links.csv").open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            entry = manifest.get(row["file_id"])
+            if entry is None or entry["status"] not in ("DOWNLOADED", "DUPLICATE"):
+                continue
+            files[row["request_id"]].add(entry["duplicate_of"] or row["file_id"])
+            statements[row["request_id"]] = int(row["statements"] or 0)
+    return [
+        (request, folder / "results" / f"{request}.xlsx", sorted(found))
+        for request, found in sorted(files.items())
+        if len(found) == statements[request] and (folder / "results" / f"{request}.xlsx").exists()
+    ]
+
+
 def no_result_order(corpus: dict[str, Json], linked: set[str]) -> list[Json]:
     """Readable files without a result: the first of every bank and layout, then the second..."""
     groups: dict[tuple[str, str], list[Json]] = defaultdict(list)
@@ -141,6 +168,11 @@ def main() -> None:
             if kind:
                 linked.update(files)
                 writer.writerow([result.name, result.group, kind, result.workbook, ";".join(files)])
+
+        for request, workbook, files in request_links(data, manifest):
+            kinds["orchestrator_pdf: request id"] += 1
+            linked.update(files)
+            writer.writerow([request, "orchestrator_pdf", "request id", workbook, ";".join(files)])
 
     waiting = no_result_order(corpus, linked)
     with (data / "corpus" / "no_result.csv").open("w", newline="") as handle:

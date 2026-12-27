@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 from app.pipeline.analytics import _overdraft, build_analytics
 from app.pipeline.categorize import categorize, category_of, is_periodic, load_rules
 from app.pipeline.category_model import SLOTS, CategoryModel, Row, allowed
-from app.pipeline.narration import additional_information, counterparty, party_name, payment_mode
+from app.pipeline.narration import (
+    additional_information,
+    counterparty,
+    mode_label,
+    party_name,
+    payment_mode,
+)
 from app.pipeline.parsers.parser import parse_statement
 from app.pipeline.statement import Account, Profile, Txn
 from app.schemas import RequestConfig
@@ -313,3 +319,18 @@ def test_transfer_to_the_holders_own_name() -> None:
     account.profile.aggregator = True
     categorize([account], RequestConfig())
     assert [txn.category for txn in account.txns] == ["FA_01", "OO_03"]
+
+
+def test_counterparty_and_mode_as_orchestrator_gives_them_for_pdfs() -> None:
+    # a plain sentence names nobody; with a separator, the name part is taken
+    assert counterparty("Received money in wallet from test user.") == ""
+    assert counterparty("TRANSFER/TEST TRADERS") == "TEST TRADERS"
+    # UPI narrations that carry only a reference
+    assert counterparty("UPI/RRN 612105000001/PAYMENT FROM PHONE") == ""
+    # the mode printed before the name is not part of the name
+    assert counterparty("NEFT ACME WIDGETS LTD /TESTBANK/TEST0000001") == "ACME WIDGETS LTD"
+    assert counterparty("NEFT CR-TEST0000001-ACME WIDGETS LTD-SALARY") == "ACME WIDGETS LTD"
+    assert mode_label("MOB/TPFT/TEST USER/000123") == "MB_TRANSFER"
+    assert mode_label("MB/IMPS/612105000001/TEST USER/TESTBANK") == "IMPS"
+    assert mode_label("MB/TEST USER/000123") == "MB_TRANSFER"
+    assert mode_label("CASH-AEPS-ONUS-TEST-000123") == "AEPS"

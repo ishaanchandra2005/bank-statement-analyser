@@ -1,5 +1,7 @@
 """Linking files to Orchestrator results, with made-up accounts."""
 
+from pathlib import Path
+
 from scripts import link_orchestrator as lo
 
 
@@ -53,3 +55,29 @@ def test_files_without_a_result_start_with_one_of_each_bank_and_layout() -> None
     }
     order = [item["file_id"] for item in lo.no_result_order(corpus, linked={"d1"})]
     assert order == ["a2", "b1", "a3", "a1"]
+
+
+def test_a_request_is_linked_only_with_all_of_its_statements(tmp_path: Path) -> None:
+    folder = tmp_path / "orchestrator_pdf"
+    (folder / "results").mkdir(parents=True)
+    for request in ("whole", "partial", "no-workbook"):
+        if request != "no-workbook":
+            (folder / "results" / f"{request}.xlsx").write_bytes(b"")
+    (folder / "id_links.csv").write_text(
+        "file_id,request_id,statements\n"
+        "a,whole,2\ncopy-of-a,whole,2\nb,whole,2\n"  # a copy counts once, as its original
+        "c,partial,2\n"
+        "d,no-workbook,1\n"
+        "denied,whole,2\n"
+    )
+    manifest = {
+        "a": {"status": "DOWNLOADED", "duplicate_of": ""},
+        "copy-of-a": {"status": "DUPLICATE", "duplicate_of": "a"},
+        "b": {"status": "DOWNLOADED", "duplicate_of": ""},
+        "c": {"status": "DOWNLOADED", "duplicate_of": ""},
+        "d": {"status": "DOWNLOADED", "duplicate_of": ""},
+        "denied": {"status": "ACCESS_DENIED", "duplicate_of": ""},
+    }
+    assert lo.request_links(tmp_path, manifest) == [
+        ("whole", folder / "results" / "whole.xlsx", ["a", "b"])
+    ]

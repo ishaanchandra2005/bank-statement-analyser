@@ -31,6 +31,10 @@ def test_printed_figures_are_compared_with_the_rows() -> None:
     assert disagreements(txns, {}) is None
     assert disagreements(txns, {"opening": [100000], "debits": [20000]}) == []
     assert disagreements(txns, {"closing": [999], "credits": [1]}) == ["closing", "credits"]
+    # A total added up in floating point is a paisa off; a balance never is.
+    assert disagreements(txns, {"debits": [20001]}) == []
+    assert disagreements(txns, {"debits": [20002]}) == ["debits"]
+    assert disagreements(txns, {"opening": [100001]}) == ["opening"]
     # printed on each page: any page's balance, or page totals that add up
     assert disagreements(txns, {"closing": [150000, 130000], "debits": [15000, 5000]}) == []
 

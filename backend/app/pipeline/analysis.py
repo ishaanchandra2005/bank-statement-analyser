@@ -64,6 +64,11 @@ def _extract(file: StatementFile, settings: Settings) -> ParsedFile:
         warnings.append(
             f"{dropped} rows were left out because a date, amount or type was unreadable."
         )
+    if parsed.facts.uncertain_dates:
+        warnings.append(
+            f"{parsed.facts.uncertain_dates} transactions have no date printed and stand between "
+            "two different days. They are given the earlier day; their amounts are checked."
+        )
     if any(account.profile.bank == "UNKNOWN BANK" for account in parsed.accounts):
         warnings.append("The bank name could not be detected.")
     file.warnings = [*file.warnings, *warnings]

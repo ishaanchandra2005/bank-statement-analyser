@@ -118,3 +118,17 @@ One line per change. Numbers are counts of transactions unless stated.
   PDFs are linked: 4 files. Their 3,337 transactions all agree by date, amount and balance.
 - Our Excel report is written for each of the 2,325 files with rows: data/reports/<file id>.xlsx.
   Report: data/corpus_report.xlsx. Files without a result, to fetch: data/corpus/no_result.csv.
+- Fixes after the final runs (per-file reruns; a full run over all files is still owed): large
+  print without a heading, a debit/credit column split by the balances, value dates in brackets,
+  ".5" amounts, a row printed away from its place, a row printed again on the next page, figures
+  of a narration in the amount cell, totals off by a paisa, dates that are not printed (now
+  VERIFIED with a note).
+- Orchestrator's request IDs, kept by the database, link 714 S3 files to 590 Pdf Analytics
+  requests (data/orchestrator_pdf). 562 results downloaded, 561 linked with all their statements,
+  555 compared; 104 requests (20% of customers) are kept out of all tuning and training.
+- Against those results: 74.99% of 8.5 million cells the same before, 79.54% after (kept-out
+  requests 73.04% -> 73.83%, the others 75.39% -> 80.73%). The 13 cases of pdf_analytics_check
+  79.76% -> 79.91%; the Account Aggregator check unchanged (223,377 + 86 + 9 of 223,480).
+  Changes: account numbers printed apart from their label, the heading "NARATION", a heading
+  printed as "Instr   No", rows printed on two lines, counterparty and payment-mode rules, and
+  categories retrained on 665,775 rows. Transaction IDs are random and can never be the same.

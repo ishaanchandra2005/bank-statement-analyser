@@ -8,7 +8,7 @@ from app.pipeline.analysis import merge_accounts
 from app.pipeline.narration import counterparty, payment_mode
 from app.pipeline.parsers.holder import find_details
 from app.pipeline.parsers.parser import _build_transactions, _marker, parse_statement
-from app.pipeline.parsers.profile import read_profile
+from app.pipeline.parsers.profile import find_account_number, read_profile
 from app.pipeline.parsers.tables import (
     SPLIT_WORD,
     Memory,
@@ -20,7 +20,7 @@ from app.pipeline.parsers.tables import (
     _read_words,
 )
 from app.pipeline.parsers.values import heading_field, parse_date, parse_money, signed_money
-from app.pipeline.statement import MissingCounts, ParsedFile
+from app.pipeline.statement import Facts, MissingCounts, ParsedFile
 from scripts.generate_statements import LAYOUTS, Entry, make_entries, make_statement
 
 END = date(2026, 12, 26)
@@ -469,6 +469,7 @@ def test_an_amount_printed_rounded_is_taken_from_the_balances() -> None:
 def test_headings_with_their_space_lost_and_dates_with_a_month_name() -> None:
     assert heading_field("RunningBalance") == "balance"
     assert heading_field("ValueDate") == "value_date"
+    assert heading_field("NARATION") == "description"  # as one bank spells it
     assert [heading_field(text) for text in ("Withdrwal", "WITHDRAWLS", "(Dr)", "(Cr)")] == [
         "debit",
         "debit",
@@ -1364,3 +1365,254 @@ def test_control_characters_in_a_pdf_are_not_part_of_the_text() -> None:
     from app.pipeline.parsers.tables import CONTROL
 
     assert CONTROL.sub("", "UPI/\x02P1\x1f\tX\nY") == "UPI/P1\tX\nY"
+
+
+def test_a_table_without_a_heading_in_large_print_is_read_though_its_balances_waver(
+    tmp_path: Path,
+) -> None:
+    """In large print the right edges of the balances are some points apart, and one balance
+    stands out of line. The table is still a table."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    path = tmp_path / "large_print.pdf"
+    canvas = Canvas(str(path), pagesize=(1800, 1200))
+    canvas.setFontSize(20)
+    canvas.drawString(40, 1150, "SYNTHETIC BANK   Account No: 99000000123")
+    # No balance is brought forward: money out ends at one place and money in at another,
+    # as the balances of the later rows show, and that tells which way the first row went.
+    balance, changes = 100, (10, -20, 30, -40, 50, 60, -5, 15, 25, -35, 45, 55)
+    waver = (0, -4, 3, -2, 5, 1, -5, 2, 14, -3, 4, -1)
+    for number, change in enumerate(changes, start=1):
+        balance += change
+        y = 1100 - 40 * number
+        canvas.drawString(40, y, f"{number:02d}-01-2026")
+        canvas.drawString(300, y, f"UPI/P{number}")
+        canvas.drawRightString(900 if change < 0 else 1100, y, f"{abs(change)}.00")
+        canvas.drawRightString(1400 + waver[number - 1], y, f"{balance}.00CR")
+    canvas.save()
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.amount for txn in account.txns] == [change * 100 for change in changes]
+    assert (parsed.mismatches, parsed.missing.type, parsed.facts.checked) == (0, 0, 11)
+
+
+def test_an_amount_below_a_rupee_printed_without_its_zeros_is_read() -> None:
+    from app.pipeline.parsers.values import parse_money, rounding_slack
+
+    assert parse_money(".9(Dr)") == (90, "D")
+    assert parse_money(".05") == (5, None)
+    assert parse_money("Rs.5") == (500, None)
+    assert rounding_slack(".9(Dr)") == 5
+
+    # Every amount is printed rounded to one decimal; the balances give it to the paisa.
+    rows = [
+        {"date": "01/01/2026", "description": "A", "amount": "10.5(Cr)", "balance": "110.5(Cr)"},
+        {"date": "02/01/2026", "description": "B", "amount": ".9(Dr)", "balance": "109.61(Cr)"},
+        {"date": "03/01/2026", "description": "C", "amount": "9.6(Dr)", "balance": "100(Cr)"},
+        {"date": "04/01/2026", "description": "D", "amount": ".0(Cr)", "balance": "100.03(Cr)"},
+    ]
+    missing = MissingCounts()
+    txns, wrong = _build_transactions(rows, missing)
+    assert [txn.amount for txn in txns] == [1050, -89, -961, 3]
+    assert (wrong, missing.amount) == (0, 0)
+
+
+def test_a_row_printed_some_rows_after_its_place_is_not_a_break() -> None:
+    """Interest entered late under an earlier date: its balance belongs four rows higher."""
+
+    def row(day: int, credit: str, balance: str) -> dict[str, str]:
+        return {"date": f"{day:02d}/01/2026", "description": "X", "credit": credit} | {
+            "balance": balance
+        }
+
+    rows = [row(1, "10.00", "110.00")]  # the interest of 7.00 belongs after this: 117.00
+    rows += [row(2, "10.00", f"{117 + 10 * number}.00") for number in range(1, 9)]
+    rows += [row(1, "7.00", "117.00"), row(3, "50.00", "247.00"), row(4, "60.00", "307.00")]
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert (len(txns), wrong, facts.out_of_order) == (12, 0, 1)
+
+    # The same where a page begins there, with the balance brought forward: 117.00.
+    from app.pipeline.parsers.parser import NEW_STATEMENT, OPENING
+
+    paged = [rows[0], {NEW_STATEMENT: "1"}, {OPENING: "117.00"}, *rows[1:]]
+    assert _build_transactions(paged, MissingCounts())[1] == 0
+    # Or the late row is the first of a page, which brings forward the balance before it.
+    paged = [*rows[:9], {NEW_STATEMENT: "1"}, {OPENING: "110.00"}, *rows[9:]]
+    assert _build_transactions(paged, MissingCounts())[1] == 0
+
+    # A row that fits nowhere is still a break.
+    rows[9] = row(1, "7.00", "118.00")
+    assert _build_transactions(rows, MissingCounts())[1] > 0
+
+
+def test_a_row_printed_again_on_the_next_page_is_one_transaction() -> None:
+    def row(page: str, description: str, debit: str, balance: str) -> dict[str, str]:
+        return {"date": "01/01/2026", "description": description, "debit": debit} | {
+            "credit": "0.00",
+            "balance": balance,
+            "page": page,
+        }
+
+    rows = [
+        row("1", "UPI/P1", "10.00", "90.00"),
+        row("1", "UPI/P2 LONG NARR", "20.00", "70.00"),
+        row("2", "ATION", "20.00", "70.00"),
+        row("2", "UPI/P3", "20.00", "50.00"),
+    ]
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert [txn.amount for txn in txns] == [-1000, -2000, -2000]
+    assert (wrong, facts.notes, txns[1].description) == (0, 1, "UPI/P2 LONG NARR ATION")
+
+    # A row with a narration of its own is another transaction, whatever its balance says.
+    rows[2]["description"] = "UPI/P9 ANOTHER PAYMENT"
+    assert len(_build_transactions(rows, MissingCounts())[0]) == 4
+
+
+def test_figures_of_a_narration_in_the_amount_cell_are_not_the_amount() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "A", "debit": "10.00", "balance": "5,990.00"},
+        {"date": "01/01/2026", "description": "B", "debit": "12/ 1,234.56", "balance": "4,755.44"},
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert ([txn.amount for txn in txns], wrong) == ([-1000, -123456], 0)
+
+    # Printed onto the amount without a space: the balance tells where the amount begins.
+    rows[1]["debit"] = "12/345678901,234.56"
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert ([txn.amount for txn in txns], wrong) == ([-1000, -123456], 0)
+    from app.pipeline.parsers.parser import _ends_with
+
+    assert not _ends_with("1,500.00", 50000) and not _ends_with("1500.00 Dr", -50000)
+    assert _ends_with("12/345678901,234.56", 123456)
+    rows[1]["balance"] = "4,000.00"  # the cell does not end with this change: a break
+    assert _build_transactions(rows, MissingCounts())[1] == 1
+
+
+def test_a_booking_date_with_its_value_date_in_brackets_is_one_row(tmp_path: Path) -> None:
+    """A drawn table whose first cell holds "01-Jan-26" and under it "(02-Jan-26)"."""
+    from reportlab.lib import colors
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+
+    data = [["Date(Value\nDate)", "Particulars", "Debit(Rs)", "Credit(Rs)", "Balance(Rs)"]]
+    balance = 1000
+    for number in range(1, 7):
+        balance -= 10 * number
+        day = f"{number:02d}-Jan-26\n({number + 1:02d}-Jan-26)"
+        data.append([day, f"UPI/P{number}\n/REF", f"{10 * number}.00", "-", f"{balance}.00"])
+    path = tmp_path / "bracketed.pdf"
+    table = Table(data)
+    table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+    SimpleDocTemplate(str(path)).build([table])
+
+    parsed = parse_statement(path)
+    (account,) = parsed.accounts
+    assert [txn.amount for txn in account.txns] == [-1000, -2000, -3000, -4000, -5000, -6000]
+    assert (parsed.mismatches, parsed.facts.readers) == (0, ["grid"])
+    assert account.txns[0].booking_date.day == 1
+    assert account.txns[0].value_date is not None and account.txns[0].value_date.day == 2
+
+
+def test_an_amount_and_balance_without_zeros_are_found_at_the_end_of_the_narration() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "UPI/1/A", "debit": "10.50", "balance": "700.50"},
+        {"date": "02/01/2026", "description": "UPI/7001234/SHOP 500 200.5\nB/REF"},
+        {"date": "03/01/2026", "description": "UPI/3/C 12 34"},  # these do not add up
+    ]
+    missing = MissingCounts()
+    missing.amount = 2  # as _draft counts the two rows without an amount
+    txns, wrong = _build_transactions(rows, missing)
+    assert [(txn.amount, txn.balance) for txn in txns] == [(-1050, 70050), (-50000, 20050)]
+    assert (wrong, txns[1].description) == (0, "UPI/7001234/SHOP B/REF")
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("ACCOUNT NO :SB-500100200300400\nACCOUNT TYPE :", "500100200300400"),
+        ("ACCOUNT NO(15 digit):500100200300400", "500100200300400"),
+        ("Customer ID: 70012345\nAccount Statement for 500100200300400", "500100200300400"),
+        # two columns read as lines: the number stands alone above its label
+        (
+            "Customer ID : 700123456 Branch Name :\n: 500100200300400\nAccount No : 12 TEST ROAD",
+            "500100200300400",
+        ),
+        # a small table: headings, then the row
+        (
+            "Account Summary\nAccount No. Account Type Balance\n500100200300 Savings 10.00",
+            "500100200300",
+        ),
+        ("Customer ID : 700123456\nIFSC Code : TEST0001234", ""),  # no label, no number
+        ("Account No : 12 TEST ROAD\nPhone 9876543210", ""),  # a phone number is not it
+    ],
+)
+def test_account_number_where_the_label_and_number_are_apart(text: str, number: str) -> None:
+    assert find_account_number(text) == number
+
+
+def test_a_heading_printed_as_two_wide_apart_words_is_one_column() -> None:
+    from app.pipeline.parsers.tables import _heading_columns
+
+    def word(text: str, x0: float, x1: float) -> dict[str, object]:
+        return {"text": text, "x0": x0, "x1": x1, "top": 320.0, "bottom": 328.0}
+
+    line = [
+        word("Date", 22, 46),
+        word("Instr", 95, 125),
+        word("No", 131, 143),
+        word("Particulars", 183, 249),
+        word("Debits", 420, 468),
+        word("Credits", 498, 552),
+        word("Balance", 582, 636),
+    ]
+    columns = _heading_columns([line])
+    assert [column.field for column in columns] == [
+        "date",
+        "ref",
+        "description",
+        "debit",
+        "credit",
+        "balance",
+    ]
+    assert (columns[1].x0, columns[1].x1) == (95, 143)
+    # "No" far from the heading before it, or after a heading of two words, stays apart
+    far = [word("Date", 22, 46), word("Code", 60, 80), word("No", 131, 143)]
+    assert len(_heading_columns([far + line[3:]])) == 7
+
+
+def test_only_a_labelled_number_starts_another_account() -> None:
+    from app.pipeline.parsers.parser import _starts_account
+
+    first = [("Account Summary\nAccount No. Account Type\n500100200300 Savings", [])]
+    # a later page whose text happens to hold a label and, on the next line, a long number
+    assert not _starts_account("Account No. Reference\n900800700600 paid", first)
+    assert not _starts_account("Account Statement for 900800700600", first)
+    assert _starts_account("Account No: 900800700600", first)
+    assert not _starts_account("paid to a/c no (other): 900800700600", first)
+    assert not _starts_account("Account No: 500100200300", first)
+
+
+def test_a_statement_that_prints_every_row_on_two_lines() -> None:
+    def row(description: str, debit: str, balance: str) -> dict[str, str]:
+        return {"date": "01/01/2026", "description": description, "debit": debit} | {
+            "credit": "0.00",
+            "balance": balance,
+            "page": "1",
+        }
+
+    rows = []
+    for number in range(1, 13):
+        balance = f"{1000 - 10 * number}.00"
+        rows.append(row(f"UPI/DR/P{number}/TEST", "10.00", balance))
+        rows.append(row(f"USER{number}/PAYMENT", "10.00", balance))
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert (len(txns), wrong, facts.notes) == (12, 0, 12)
+    assert txns[0].description == "UPI/DR/P1/TEST USER1/PAYMENT"
+
+    # A few such pairs in an ordinary statement are left alone: each has its own narration.
+    few = [row(f"UPI/DR/Q{n}/TEST", "10.00", f"{1000 - 10 * n}.00") for n in range(1, 60)]
+    few[30:30] = [row("UPI/DR/ANOTHER/PAYMENT", "10.00", "700.00")]
+    assert len(_build_transactions(few, MissingCounts())[0]) == 60
