@@ -14,6 +14,7 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
+from app.db import utc_now
 from app.enums import (
     DocumentType,
     ErrorReason,
@@ -22,10 +23,11 @@ from app.enums import (
     InstitutionCategory,
     InstitutionStatus,
     RequestStatus,
+    Role,
     ScanPolicy,
     SubStatus,
 )
-from app.models import AnalysisRequest, Institution, StatementFile
+from app.models import AnalysisRequest, Institution, StatementFile, User
 from app.services.masking import mask_number
 
 
@@ -241,6 +243,70 @@ class Meta(ApiModel):
     max_files: int
     max_total_bytes: int
     today: str
+
+
+class BankSupport(ApiModel):
+    """How well statements of one bank were read when every statement we hold was tried."""
+
+    name: str
+    tested: int  # different statements tried
+    verified: int  # of those, every balance step added up
+    level: str  # VERIFIED, PARTIAL, FAILING, or UNTESTED: recognised by name only
+
+
+class CaptchaView(ApiModel):
+    id: str  # empty when the picture code is switched off
+    image: str
+
+
+class LoginForm(ApiModel):
+    email: Annotated[str, StringConstraints(max_length=200)]
+    password: Annotated[str, StringConstraints(max_length=200)]
+    captcha_id: Annotated[str, StringConstraints(max_length=64)] = ""
+    captcha_answer: Annotated[str, StringConstraints(max_length=20)] = ""
+
+
+class UserView(ApiModel):
+    id: int
+    email: str
+    name: str
+    role: Role
+    active: bool
+    locked: bool
+    last_login_at: datetime | None
+
+    @classmethod
+    def of(cls, user: User) -> Self:
+        return cls(
+            id=user.id,
+            email=user.email,
+            name=user.name,
+            role=user.role,
+            active=user.active,
+            locked=bool(user.locked_until and user.locked_until > utc_now()),
+            last_login_at=user.last_login_at,
+        )
+
+
+class NewUser(ApiModel):
+    email: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+        ),
+    ]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    password: Annotated[str, StringConstraints(max_length=200)]
+
+
+class UserChange(ApiModel):
+    active: bool | None = None
+    password: Annotated[str, StringConstraints(max_length=200)] | None = None
+
+
+class OwnPassword(ApiModel):
+    current: Annotated[str, StringConstraints(max_length=200)]
+    password: Annotated[str, StringConstraints(max_length=200)]
 
 
 class FieldError(ApiModel):

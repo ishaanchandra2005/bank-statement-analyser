@@ -1,6 +1,11 @@
 from enum import StrEnum
 
 
+class Role(StrEnum):
+    SUPER_ADMIN = "SUPER_ADMIN"  # exactly one: also adds Admins and sets their passwords
+    ADMIN = "ADMIN"
+
+
 class RequestStatus(StrEnum):
     QUEUED = "QUEUED"
     INITIATED = "INITIATED"

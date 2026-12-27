@@ -15,6 +15,7 @@ from app.enums import (
     InstitutionStatus,
     JobStatus,
     RequestStatus,
+    Role,
     SubStatus,
 )
 
@@ -26,6 +27,32 @@ def new_run_id() -> str:
 def _enum(enum_type: type) -> Enum:
     # Stored as text so that adding a value needs no database migration.
     return Enum(enum_type, native_enum=False, length=40, create_constraint=False)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(200), unique=True)  # kept in lower case
+    name: Mapped[str] = mapped_column(String(100))
+    role: Mapped[Role] = mapped_column(_enum(Role), default=Role.ADMIN)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    active: Mapped[bool] = mapped_column(default=True)
+    wrong_passwords: Mapped[int] = mapped_column(default=0)  # in a row
+    locked_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    last_login_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+
+class LoginSession(Base):
+    """One signed-in browser. The cookie holds the token; only its hash is kept here."""
+
+    __tablename__ = "login_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class AnalysisRequest(Base):

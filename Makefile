@@ -11,6 +11,11 @@ api:
 	cd backend && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --reload --reload-dir app
 web:
 	cd frontend && npm run dev
+share: install ## One program for other people on this network: http://<this Mac>:8080
+	cd frontend && npm run build
+	cd backend && STATEMENTLENS_DATA_DIR=data/testers STATEMENTLENS_WEB_DIR=../frontend/dist \
+		STATEMENTLENS_ALLOWED_HOSTS='["*"]' caffeinate -i uv run uvicorn app.main:app \
+		--host 0.0.0.0 --port 8080 --no-access-log
 install:
 	cd backend && uv sync -q
 	cd frontend && npm install --silent

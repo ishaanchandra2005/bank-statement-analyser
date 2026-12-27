@@ -1,11 +1,16 @@
 from collections.abc import Iterator
 from typing import Annotated, cast
 
-from fastapi import Depends, Request
+from fastapi import Cookie, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db import SessionFactory
+from app.enums import Role
+from app.models import User
+from app.services import accounts
 from app.settings import Settings
+
+COOKIE = "astra_session"
 
 
 def get_settings(request: Request) -> Settings:
@@ -25,10 +30,31 @@ def get_session(sessions: SessionFactoryDep) -> Iterator[Session]:
         yield session
 
 
-def get_current_user(settings: SettingsDep) -> str:
-    """The app has no login. Replace this one function to add one."""
-    return settings.user
-
-
 SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def get_account(
+    session: SessionDep, token: Annotated[str | None, Cookie(alias=COOKIE)] = None
+) -> User:
+    """Whoever is signed in. Every route but signing in depends on this."""
+    user = accounts.user_of(session, token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Sign in to continue.")
+    return user
+
+
+AccountDep = Annotated[User, Depends(get_account)]
+
+
+def require_super_admin(account: AccountDep) -> User:
+    if account.role != Role.SUPER_ADMIN:
+        raise HTTPException(status_code=403, detail="Only the Super Admin can do this.")
+    return account
+
+
+def get_current_user(account: AccountDep) -> str:
+    """The name recorded as "created by" on a new request."""
+    return account.email
+
+
 UserDep = Annotated[str, Depends(get_current_user)]

@@ -101,9 +101,49 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError([{ field: '', message: 'Cannot reach the Astra Analyzer server.' }])
   }
+  // The session ended (or never began): the app shows the sign-in page.
+  if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT))
   if (!response.ok) throw new ApiError(await readErrors(response))
-  return (await response.json()) as T
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
+
+export const SIGNED_OUT = 'astra:signed-out'
+
+export interface User {
+  id: number
+  email: string
+  name: string
+  role: 'SUPER_ADMIN' | 'ADMIN'
+  active: boolean
+  locked: boolean
+  lastLoginAt: string | null
+}
+export const ROLE_NAMES: Record<User['role'], string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Admin' }
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const getCaptcha = () => call<{ id: string; image: string }>('/api/auth/captcha')
+export const signIn = (form: { email: string; password: string; captchaId: string; captchaAnswer: string }) =>
+  call<User>('/api/auth/login', json('POST', form))
+export const signOut = () => call<void>('/api/auth/logout', { method: 'POST' })
+/** Whoever is signed in, or null. Asked directly so that "nobody" is an answer, not an error. */
+export async function getMe(): Promise<User | null> {
+  const response = await fetch('/api/auth/me')
+  if (response.status === 401) return null
+  if (!response.ok) throw new ApiError(await readErrors(response))
+  return (await response.json()) as User
+}
+export const changeOwnPassword = (current: string, password: string) =>
+  call<void>('/api/auth/password', json('POST', { current, password }))
+export const listUsers = () => call<User[]>('/api/users')
+export const createAdmin = (form: { email: string; name: string; password: string }) =>
+  call<User>('/api/users', json('POST', form))
+export const changeUser = (id: number, change: { active?: boolean; password?: string }) =>
+  call<User>(`/api/users/${id}`, json('PATCH', change))
 
 async function readErrors(response: Response): Promise<FieldError[]> {
   try {
@@ -117,6 +157,14 @@ async function readErrors(response: Response): Promise<FieldError[]> {
 }
 
 export const getMeta = () => call<Meta>('/api/meta')
+
+export interface BankSupport {
+  name: string
+  tested: number
+  verified: number
+  level: string
+}
+export const getBanks = () => call<BankSupport[]>('/api/banks')
 
 export function listRequests(filters: RequestFilters, page: number, pageSize: number) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })

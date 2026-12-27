@@ -130,7 +130,7 @@ def test_list_filters_and_order(client: TestClient, settings: Settings) -> None:
     assert ids(trackingId="an-1") == ["LOAN-100"]
     assert ids(trackingId="_") == ["CARD_200"]  # a literal underscore, not a wildcard
     assert ids(status="ERRORED") == ["CARD_200"]
-    assert ids(createdBy=settings.user[:3]) == ["CARD_200", "LOAN-100"]
+    assert ids(createdBy=settings.super_admin_email[:5]) == ["CARD_200", "LOAN-100"]
     assert ids(createdBy="nobody-here") == []
     today = datetime.now(settings.tz).date()
     assert len(ids(dateFrom=today, dateTo=today)) == 2
@@ -212,3 +212,12 @@ def test_password_in_the_file_name_opens_a_locked_file(client: TestClient) -> No
     ]:
         reason = _submit(client, pdf, names=[name])["files"][0]["errorReason"]
         assert (reason != "PASSWORD_PROTECTED") is opened, name
+
+
+def test_the_list_of_banks_says_how_well_each_is_read(client: TestClient) -> None:
+    banks = client.get("/api/banks").json()
+    assert banks == sorted(banks, key=lambda bank: bank["name"])
+    assert all(bank["verified"] <= bank["tested"] for bank in banks)
+    levels = {bank["level"] for bank in banks}
+    assert levels <= {"VERIFIED", "PARTIAL", "FAILING", "UNTESTED"}
+    assert all((bank["level"] == "UNTESTED") == (bank["tested"] == 0) for bank in banks)

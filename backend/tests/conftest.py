@@ -10,6 +10,8 @@ from app.main import create_app
 from app.services.institution_seed import read_registry, seed_institutions
 from app.settings import Settings
 
+PASSWORD = "synthetic-password-1"
+
 
 @pytest.fixture(autouse=True)
 def no_learned_categories(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -19,7 +21,7 @@ def no_learned_categories(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(data_dir=tmp_path)
+    return Settings(data_dir=tmp_path, super_admin_password=PASSWORD, captcha=False)
 
 
 @pytest.fixture
@@ -32,9 +34,18 @@ def session(settings: Settings) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
+def visitor(settings: Settings) -> Iterator[TestClient]:
+    """A client that has not signed in."""
     with TestClient(create_app(settings)) as client:
         yield client
+
+
+@pytest.fixture
+def client(visitor: TestClient, settings: Settings) -> TestClient:
+    """A client signed in as the Super Admin."""
+    form = {"email": settings.super_admin_email, "password": PASSWORD}
+    assert visitor.post("/api/auth/login", json=form).status_code == 200
+    return visitor
 
 
 @pytest.fixture

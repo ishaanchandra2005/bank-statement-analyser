@@ -1,0 +1,234 @@
+{
+ "banks": [
+  {
+   "name": "A.P. MAHESH CO-OPERATIVE URBAN BANK LIMITED",
+   "tested": 3,
+   "verified": 3
+  },
+  {
+   "name": "AIRTEL PAYMENTS BANK LIMITED",
+   "tested": 20,
+   "verified": 19
+  },
+  {
+   "name": "ANDHRA PRADESH STATE CO-OPERATIVE BANK",
+   "tested": 19,
+   "verified": 19
+  },
+  {
+   "name": "ANDHRA PRAGATHI GRAMEENA BANK",
+   "tested": 1,
+   "verified": 1
+  },
+  {
+   "name": "AU SMALL FINANCE BANK",
+   "tested": 1,
+   "verified": 1
+  },
+  {
+   "name": "AXIS BANK",
+   "tested": 30,
+   "verified": 30
+  },
+  {
+   "name": "BANDHAN BANK",
+   "tested": 12,
+   "verified": 9
+  },
+  {
+   "name": "BANK OF BARODA",
+   "tested": 17,
+   "verified": 17
+  },
+  {
+   "name": "BANK OF INDIA",
+   "tested": 37,
+   "verified": 29
+  },
+  {
+   "name": "BANK OF MAHARASHTRA",
+   "tested": 7,
+   "verified": 6
+  },
+  {
+   "name": "CANARA BANK",
+   "tested": 94,
+   "verified": 93
+  },
+  {
+   "name": "CENTRAL BANK OF INDIA",
+   "tested": 58,
+   "verified": 57
+  },
+  {
+   "name": "CITY UNION BANK",
+   "tested": 54,
+   "verified": 54
+  },
+  {
+   "name": "COASTAL LOCAL AREA BANK",
+   "tested": 15,
+   "verified": 14
+  },
+  {
+   "name": "CSB BANK",
+   "tested": 4,
+   "verified": 4
+  },
+  {
+   "name": "DBS BANK INDIA LIMITED",
+   "tested": 40,
+   "verified": 37
+  },
+  {
+   "name": "DCB BANK",
+   "tested": 8,
+   "verified": 7
+  },
+  {
+   "name": "DHANLAXMI BANK",
+   "tested": 1,
+   "verified": 1
+  },
+  {
+   "name": "EQUITAS SMALL FINANCE BANK",
+   "tested": 15,
+   "verified": 11
+  },
+  {
+   "name": "ESAF SMALL FINANCE BANK",
+   "tested": 3,
+   "verified": 3
+  },
+  {
+   "name": "FEDERAL BANK",
+   "tested": 18,
+   "verified": 16
+  },
+  {
+   "name": "FINO PAYMENTS BANK",
+   "tested": 1,
+   "verified": 1
+  },
+  {
+   "name": "HDFC BANK",
+   "tested": 64,
+   "verified": 61
+  },
+  {
+   "name": "ICICI BANK LIMITED",
+   "tested": 35,
+   "verified": 35
+  },
+  {
+   "name": "IDBI BANK",
+   "tested": 28,
+   "verified": 26
+  },
+  {
+   "name": "IDFC BANK LIMITED",
+   "tested": 40,
+   "verified": 37
+  },
+  {
+   "name": "INDIA POST PAYMENTS BANK",
+   "tested": 23,
+   "verified": 22
+  },
+  {
+   "name": "INDIAN BANK",
+   "tested": 137,
+   "verified": 122
+  },
+  {
+   "name": "INDIAN OVERSEAS BANK",
+   "tested": 26,
+   "verified": 19
+  },
+  {
+   "name": "INDUSIND BANK",
+   "tested": 57,
+   "verified": 57
+  },
+  {
+   "name": "KARNATAKA BANK LTD",
+   "tested": 68,
+   "verified": 67
+  },
+  {
+   "name": "KARUR VYSYA BANK",
+   "tested": 2,
+   "verified": 2
+  },
+  {
+   "name": "KOTAK MAHINDRA BANK LIMITED",
+   "tested": 96,
+   "verified": 95
+  },
+  {
+   "name": "PUNJAB NATIONAL BANK",
+   "tested": 41,
+   "verified": 41
+  },
+  {
+   "name": "SARASWAT BANK",
+   "tested": 1,
+   "verified": 1
+  },
+  {
+   "name": "SOUTH INDIAN BANK",
+   "tested": 2,
+   "verified": 2
+  },
+  {
+   "name": "STATE BANK OF INDIA",
+   "tested": 649,
+   "verified": 639
+  },
+  {
+   "name": "TAMILNAD MERCANTILE BANK LIMITED",
+   "tested": 51,
+   "verified": 48
+  },
+  {
+   "name": "TELANGANA GRAMEENA BANK",
+   "tested": 11,
+   "verified": 11
+  },
+  {
+   "name": "TELANGANA STATE CO-OPERATIVE APEX BANK",
+   "tested": 8,
+   "verified": 3
+  },
+  {
+   "name": "THE GAYATRI CO-OPERATIVE URBAN BANK LIMITED",
+   "tested": 4,
+   "verified": 4
+  },
+  {
+   "name": "THE TAMIL NADU STATE APEX CO-OPERATIVE BANK",
+   "tested": 1,
+   "verified": 1
+  },
+  {
+   "name": "UCO BANK",
+   "tested": 10,
+   "verified": 8
+  },
+  {
+   "name": "UNION BANK OF INDIA",
+   "tested": 426,
+   "verified": 411
+  },
+  {
+   "name": "UTKARSH SMALL FINANCE BANK",
+   "tested": 1,
+   "verified": 0
+  },
+  {
+   "name": "YES BANK",
+   "tested": 4,
+   "verified": 4
+  }
+ ]
+}
