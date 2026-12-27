@@ -63,7 +63,10 @@ def disagreements(txns: list[Txn], figures: dict[str, list[int]]) -> list[str] |
             continue
         # A bank that adds up in floating point prints a total that is some paise off: one
         # paisa for every hundred rows at most. The rows themselves are checked to the paisa.
-        slack = max(1, len(txns) // 100)
+        # Added up in single precision, it drifts with the size of the total as well: the
+        # allowance is a quarter of what such a sum can be off by, far below any one row.
+        drift = value * len(txns) ** 0.5 * 1.5e-8
+        slack = max(1, len(txns) // 100, int(drift))
         if totals and any(abs(value - option) <= slack for option in options):
             continue
         wrong.append(label)

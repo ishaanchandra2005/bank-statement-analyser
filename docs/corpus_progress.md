@@ -143,3 +143,7 @@ One line per change. Numbers are counts of transactions unless stated.
 - Score: two fixed rules found in 750 results and applied: no score for 61 days or fewer, and
   the risk areas begin at 646, 662, 685 and 706. The score itself is a model over 20 measures
   (Orchestrator's own factor list); it could not be rebuilt as a rule and stays an estimate.
+- Full run on the final code (final7), against the last full run: 2,313 VERIFIED (2,279), 77
+  NEEDS_FIX (112); 34 files newly verified and none that was verified fails. It found two
+  faults, both fixed: paise printed apart from the rupees ("1,234 .56") were taken for the whole
+  amount, and a printed total of a long statement that drifts by rounding was held to the paisa.

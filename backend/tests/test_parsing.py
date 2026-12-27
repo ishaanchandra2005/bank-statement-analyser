@@ -1471,6 +1471,20 @@ def test_a_row_printed_again_on_the_next_page_is_one_transaction() -> None:
     assert len(_build_transactions(rows, MissingCounts())[0]) == 4
 
 
+def test_paise_printed_apart_from_the_rupees_stay_with_them() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "A", "credit": "10.00", "balance": "12,34,567 .89"},
+        {
+            "date": "01/01/2026",
+            "description": "B",
+            "credit": "12,34,567 .11",
+            "balance": "24,69,135.00",
+        },
+    ]
+    txns, wrong = _build_transactions(rows, MissingCounts())
+    assert ([txn.amount for txn in txns], wrong) == ([1000, 123456711], 0)
+
+
 def test_figures_of_a_narration_in_the_amount_cell_are_not_the_amount() -> None:
     rows = [
         {"date": "01/01/2026", "description": "A", "debit": "10.00", "balance": "5,990.00"},

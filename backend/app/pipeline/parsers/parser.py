@@ -742,7 +742,13 @@ def _figures(text: str) -> str:
     """An amount cell without the figures of a narration that ran into it: of "12/ 1,234.56"
     the amount is the figure with paise, when it comes last and the others have none."""
     found = list(PLAIN_MONEY.finditer(text))
-    if len(found) > 1 and "." in found[-1].group() and "." not in text[: found[-1].start()]:
+    paise_apart = found and found[-1].group().lstrip("-+ ").startswith(".")  # "1,234 .56"
+    if (
+        len(found) > 1
+        and not paise_apart
+        and "." in found[-1].group()
+        and ("." not in text[: found[-1].start()])
+    ):
         return text[found[-1].start() :]
     return text
 

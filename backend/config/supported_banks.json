@@ -33,7 +33,7 @@
   {
    "name": "BANDHAN BANK",
    "tested": 12,
-   "verified": 9
+   "verified": 11
   },
   {
    "name": "BANK OF BARODA",
@@ -93,7 +93,7 @@
   {
    "name": "EQUITAS SMALL FINANCE BANK",
    "tested": 15,
-   "verified": 11
+   "verified": 13
   },
   {
    "name": "ESAF SMALL FINANCE BANK",
@@ -128,22 +128,22 @@
   {
    "name": "IDFC BANK LIMITED",
    "tested": 40,
-   "verified": 37
+   "verified": 40
   },
   {
    "name": "INDIA POST PAYMENTS BANK",
    "tested": 23,
-   "verified": 22
+   "verified": 23
   },
   {
    "name": "INDIAN BANK",
    "tested": 137,
-   "verified": 122
+   "verified": 132
   },
   {
    "name": "INDIAN OVERSEAS BANK",
    "tested": 26,
-   "verified": 19
+   "verified": 26
   },
   {
    "name": "INDUSIND BANK",
@@ -217,8 +217,8 @@
   },
   {
    "name": "UNION BANK OF INDIA",
-   "tested": 426,
-   "verified": 411
+   "tested": 425,
+   "verified": 418
   },
   {
    "name": "UTKARSH SMALL FINANCE BANK",

@@ -50,3 +50,14 @@ def test_a_closing_balance_that_contradicts_the_printed_totals_is_the_statements
     assert disagreements(txns, figures) == []
     assert disagreements(txns, figures | {"debits": [1]}) == ["debits", "closing"]
     assert disagreements(txns, {"opening": [100000], "closing": [999]}) == ["closing"]
+
+
+def test_a_total_of_a_long_statement_may_drift_by_rounding() -> None:
+    day = date(2026, 1, 5)
+    # 2,500 debits of 40,000.00 each: 10 crore rupees in all
+    txns = [Txn(day, day, "A", -4_000_000, 0) for _ in range(2500)]
+    total = 2500 * 4_000_000
+    assert disagreements(txns, {"debits": [total + 60]}) == []  # sixty paise off
+    assert disagreements(txns, {"debits": [total + 100_000]}) == ["debits"]  # 1,000 rupees
+    # a short statement is still held to the paisa
+    assert disagreements(_txns(), {"debits": [20002]}) == ["debits"]
