@@ -197,7 +197,8 @@ def _build_transactions(
     other_table = False  # under the heading of another table, such as one of deposits
     for row in rows:
         dated = parse_date(row.get("date", "")) or parse_date(row.get("value_date", ""))
-        other_table = not dated and (other_table or _is_another_heading(row))
+        marks = NEW_STATEMENT in row or OPENING in row  # not a row of any table
+        other_table = not dated and not marks and (other_table or _is_another_heading(row))
         if other_table:
             continue
         if NEW_STATEMENT in row:
@@ -226,6 +227,15 @@ def _build_transactions(
     days: list[date] = []  # of the rows in `steps`
     sound = True  # whether the row before followed from the one before it
     for index, draft in enumerate(drafts):
+        if draft.lost and previous is None and not txns:
+            # The first row: one of the opening balances that the statement prints may show
+            # which figures at the end of its narration are the amount.
+            previous = next((o for o in openings if _amount_in_text(draft, o)), None)
+            if previous is not None:
+                missing.amount -= 1
+                draft.lost = False
+                if facts:
+                    facts.amount_in_text += 1
         if draft.lost and _amount_in_text(draft, previous):
             missing.amount -= 1  # it was counted as lost when no amount stood in a column
             if facts:

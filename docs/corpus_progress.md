@@ -101,3 +101,10 @@ One line per change. Numbers are counts of transactions unless stated.
   later ones begin another statement; a crash in the address reader is gone.
 - Check after fixes 30-36: tests 220 pass; of the 358 open files of run 3, 115 more are VERIFIED
   and none that was VERIFIED got worse; both compare sets unchanged (79.76%; 223,377 + 86 + 9).
+- Final run 1 (code of fixes 1-36): 2,266 VERIFIED, 120 NEEDS_FIX, 67 UNKNOWN_BANK, 24 NO_TABLE of
+  2,932. Two files that were VERIFIED had got worse (a statement marker lost behind another
+  table): fixed, with a test.
+- Fix 37: dates marked as text ('12/Mar/2026, two files of 111 and 55 pages with no rows) and
+  month-first dates without a comma (Mar 12 2026) are read; the first amount of a Tamilnad
+  Mercantile statement is found from the printed opening balance.
+- Check after fix 37: tests 221 pass; both compare sets unchanged.

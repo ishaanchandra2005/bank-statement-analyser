@@ -135,6 +135,9 @@ def test_a_date_with_the_year_first_and_slashes_is_read() -> None:
     assert parse_date("2026/03/12") == date(2026, 3, 12)
     assert parse_date("2026.03.12 UPI") == date(2026, 3, 12)
     assert parse_date("12/03/2026") == date(2026, 3, 12)
+    assert parse_date("'12/Mar/2026") == date(2026, 3, 12)  # marked as text for a spreadsheet
+    assert parse_date("Mar 12 2026 UPI/P1") == date(2026, 3, 12)
+    assert parse_date("UPI 12 2026") is None
 
 
 def test_money() -> None:
@@ -1268,6 +1271,17 @@ def test_rows_under_the_heading_of_another_table_are_not_transactions_that_were_
     assert [txn.amount for txn in txns] == [5000, -2000]
     assert (wrong, missing.start_date, missing.amount) == (0, 0, 0)
 
+    # A further statement that begins after that other table is still seen to begin.
+    from app.pipeline.parsers.parser import NEW_STATEMENT
+    from app.pipeline.statement import Facts
+
+    later = {"date": "01/02/2026", "description": "UPI/P9", "credit": "5.00", "balance": "905.00"}
+    facts = Facts()
+    _, wrong = _build_transactions(
+        [*rows[:3], {NEW_STATEMENT: "1"}, later], MissingCounts(), facts=facts
+    )
+    assert (wrong, facts.restarts) == (0, 1)
+
 
 def test_an_address_beside_its_label_that_is_part_of_no_block_does_not_stop_the_reading() -> None:
     from app.pipeline.parsers.holder import Segment, _labelled_address
@@ -1333,3 +1347,14 @@ def test_rows_of_an_earlier_period_after_later_ones_begin_another_statement() ->
     rows[2] = row(5, "credit", "5.00", "905.00")  # later in time: that is a break
     _, wrong = _build_transactions(rows[:3], MissingCounts())
     assert wrong == 1
+
+
+def test_the_first_amount_without_its_zeros_is_found_from_the_printed_opening_balance() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "UPI/7001234/SHOP 500", "balance": "1500.00"},
+        {"date": "02/01/2026", "description": "UPI/P2", "credit": "10.00", "balance": "1510.00"},
+    ]
+    missing = MissingCounts()
+    txns, wrong = _build_transactions(rows, missing, openings=[7_00, 2000_00])
+    assert [txn.amount for txn in txns] == [-50000, 1000]
+    assert (wrong, missing.amount, txns[0].description) == (0, 0, "UPI/7001234/SHOP")

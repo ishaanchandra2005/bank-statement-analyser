@@ -129,9 +129,19 @@ def remaining_rows(now: list[Json], notes: list[Json]) -> list[list[Any]]:
         if row["status"] != "VERIFIED" and not row.get("duplicate_of")
     )
     return [
-        [status, group, count, reasons.get(group) or reasons.get(status, "")]
+        [status, group, count, _reason(status, group, reasons)]
         for (status, group), count in groups.most_common()
     ]
+
+
+def _reason(status: str, group: str, reasons: dict[str, str]) -> str:
+    """The note for this very group, else for its layout, else for each of its causes, else
+    for its status."""
+    _bank, layout, causes = group.split(" / ")
+    if group in reasons or layout in reasons:
+        return reasons.get(group) or reasons[layout]
+    found = [reasons[cause] for cause in causes.split("+") if cause in reasons]
+    return " ".join(dict.fromkeys(found)) or reasons.get(status, "")
 
 
 def main() -> None:

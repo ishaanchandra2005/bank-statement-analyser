@@ -7,10 +7,10 @@ from decimal import Decimal, InvalidOperation
 DATE_FORMATS = (
     "%d/%m/%Y %d/%m/%y %d-%m-%Y %d-%m-%y %d.%m.%Y %d.%m.%y %Y-%m-%d %Y/%m/%d %Y.%m.%d "
     "%d-%b-%Y %d-%b-%y %d/%b/%Y %d-%B-%Y"
-).split() + ["%d %b %Y", "%d %b %y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y"]
+).split() + ["%d %b %Y", "%d %b %y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y", "%b %d %Y", "%B %d %Y"]
 DATE_PATTERN = (
     r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}[-/.]\d{2}[-/.]\d{2}"
-    r"|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{2,4}|[A-Za-z]{3,9} \d{1,2}, \d{4}"
+    r"|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{2,4}|[A-Za-z]{3,9} \d{1,2},? \d{4}"
 )
 DATE_AT_START = re.compile(rf"\s*({DATE_PATTERN})(?!\d)")
 MONEY_WORD = re.compile(
@@ -60,7 +60,7 @@ def is_table_heading(fields: set[str]) -> bool:
 
 
 def parse_date(text: str) -> date | None:
-    clean = re.sub(r"\s+", " ", text)
+    clean = re.sub(r"\s+", " ", text).lstrip("'\"`\u2018\u2019 ")  # "'12/Mar/2026", as text
     # "March12, 2026": the month is printed against the day
     clean = re.sub(r"^ ?([A-Za-z]{3,9}) ?(\d{1,2}), ?(\d{4})", r"\1 \2, \3", clean)
     # A date too wide for its column is wrapped after a separator: "12-03-" above "2026".
