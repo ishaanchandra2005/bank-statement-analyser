@@ -15,8 +15,10 @@ from app.workbook.cash_flow import cash_flow
 from app.workbook.rows import AccountData, Json
 
 MODEL_PATH = BACKEND_DIR / "data" / "score_model.json"
-MIN_DAYS = 60  # CRIF gives no score to shorter statements
-BANDS = [(645, "Very High", 1), (661, "High", 2), (685, "Medium", 3), (707, "Low", 4)]
+# Two things CRIF does by fixed rule, as seen in 750 of its results without an exception:
+# no score for a statement of 61 days or fewer, and these edges between the risk areas.
+MIN_DAYS = 62
+BANDS = [(645, "Very High", 1), (661, "High", 2), (684, "Medium", 3), (705, "Low", 4)]
 NO_SCORE: Json = {"score": 0, "area": "No Score", "tranche": 0, "estimated": True}
 
 

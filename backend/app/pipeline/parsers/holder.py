@@ -9,6 +9,8 @@ PINCODE = re.compile(r"(?<!\d)[1-8]\d{5}(?!\d)")
 LABEL = re.compile(
     r"^(?![CSDW]/?O\b)(?!.*\bPIN\b)[A-Za-z][A-Za-z ./()']{2,30}:|\b(ifsc|micr|cif)\b", re.I
 )
+COLUMN_HEADING = re.compile(r"^(customer id|cust(omer)? no|cif( no| id)?|holder type)\.?$", re.I)
+NAME_AND_ADDRESS = re.compile(r"^name (&|and) address ?:?$", re.I)
 ADDRESS_LABEL = re.compile(r"^(customer'?s? )?address$", re.I)
 MAX_ADDRESS_LINES = 8
 LINE_GAP = 18  # lines of one address are never further apart
@@ -27,6 +29,8 @@ def find_details(lines: list[Line]) -> dict[str, str]:
     segments = [segment for line in lines for segment in _segments(line)]
     blocks = _blocks(segments)
     details = {}
+    if under := _under_one_label(segments):
+        return {"Holder": under[0].text, "Address block": _join(under)}
     if name := _labelled_name(segments, blocks):
         details["Holder"] = name
     if address := _labelled_address(lines, segments, blocks):
@@ -36,6 +40,26 @@ def find_details(lines: list[Line]) -> dict[str, str]:
         details["Address block"] = _join(block)
         details["Address heading"] = _join(block[:heading])
     return details
+
+
+def _under_one_label(segments: list[Segment]) -> list[Segment]:
+    """The lines under "Name & Address", which heads both: the name, then the address."""
+    label = next((s for s in segments if NAME_AND_ADDRESS.match(s.text)), None)
+    if label is None:
+        return []
+    below = sorted(
+        (s for s in segments if abs(s.left - label.left) < 3 and s.top > label.top),
+        key=lambda s: s.top,
+    )
+    found: list[Segment] = []
+    last, step = label.top, 0.0
+    for segment in below:
+        gap = segment.top - last
+        if gap > 2 * LINE_GAP or (step and gap > 1.5 * step) or len(found) == MAX_ADDRESS_LINES:
+            break
+        found.append(segment)
+        last, step = segment.top, step or gap
+    return found if len(found) > 1 else []
 
 
 def _segments(line: Line) -> list[Segment]:
@@ -94,6 +118,15 @@ def _labelled_name(segments: list[Segment], blocks: list[list[Segment]]) -> str:
     label = next((segment for segment in segments if segment.text == "Name"), None)
     if label is None:
         return ""
+    row = [s for s in segments if abs(s.top - label.top) <= 3 and s.left > label.left]
+    if any(COLUMN_HEADING.match(segment.text) for segment in row):
+        # "Name" heads a column of a small table: the name is the cell under it.
+        under = [
+            s
+            for s in segments
+            if abs(s.left - label.left) < 3 and 0 < s.top - label.top < 2.5 * LINE_GAP
+        ]
+        return min(under, key=lambda s: s.top).text if under else ""
     beside = [
         block
         for block in blocks

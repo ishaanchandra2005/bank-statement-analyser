@@ -38,14 +38,25 @@ MOBILE = re.compile(
 )
 BRANCH_CONTACT = re.compile(r"\bbranch (?:e-?mail|phone|mobile|contact)\b.*", re.I)
 NAME = re.compile(
-    r"(?:account holder(?:'s)?(?: name)?|account name|customer name|^name)"
-    r"\s*[:\-]?\s+([A-Z][A-Z .&]{2,60})",
+    r"(?:account holder(?:'s)?(?: name)?|account name|customer name|^name|^customer details(?= *:))"
+    r"(?:\s*[:\-]\s*|\s+)([A-Z][A-Z .&]{2,60})",
     re.I | re.M,
 )
 # "KUSUMA TRADERS   Account No. 123": the name has no label of its own.
-NAME_BESIDE_ACCOUNT = re.compile(r"^([A-Z][A-Z .&]{2,60}?) +(?:Account|A/c) No\b", re.M)
+NAME_BESIDE_ACCOUNT = re.compile(
+    r"^([A-Z][A-Za-z .&']{2,60}?) +(?:Account|A/c) (?:No|Number)\b", re.M
+)
+# Words of a heading or an address, which a name printed beside the account number never has.
+NOT_A_NAME = re.compile(
+    r"\b(savings?|current|statement|your|the|for|of|branch|customer|joint|primary|details|type"
+    r"|india|bank|road|street|nagar|colony|dist|district|pin|state|city|page|date|period)\b",
+    re.I,
+)
+OPENING_LINE = re.compile(
+    r"[A-Za-z .&]{2,40}\bbank( ltd\.?| limited)?|account statement|statement of account", re.I
+)
 # Axis prints the name above "Joint Holder", and the address after that label.
-AXIS_HOLDER = re.compile(r"^(.+)\nJoint Holder :-(.*(?:\n(?!Customer No).*){0,3})", re.M)
+AXIS_HOLDER = re.compile(r"^(.+)\nJoint Holder ?:-(.*(?:\n(?!Customer No).*){0,3})", re.M)
 BANK_EMAIL = re.compile(r"@[\w.-]*(bank|sbi\.co)", re.I)
 TITLE_NAME = re.compile(r"^((?:mr|mrs|ms|m/s|shri|smt)\b\.? ?[A-Z][A-Z .&]{2,60})", re.I | re.M)
 TYPE = re.compile(r"\b(savings?|current|overdraft|cash credit|salary)\b", re.I)
@@ -175,15 +186,35 @@ def _account_type(text: str) -> str:
 
 def _name(text: str) -> str:
     axis = AXIS_HOLDER.search(text)
+    holder = _labelled("@holder", text).lstrip(": ")
+    beside = _find(NAME_BESIDE_ACCOUNT, text)
     name = (
-        _labelled("@holder", text)
+        ("" if ":" in holder else holder)  # with a colon inside, labels and values ran together
         or (axis[1] if axis else "")
         or _find(NAME, text)
-        or _find(NAME_BESIDE_ACCOUNT, text)
         or _find(TITLE_NAME, text)
+        or ("" if NOT_A_NAME.search(beside) else beside)
+        or _under_the_bank(text)
         or _labelled("@address heading", text)
     )
     return " ".join(NEXT_LABEL.sub("", name).split())
+
+
+def _under_the_bank(text: str) -> str:
+    """Some statements open with the bank's name or the words "Account Statement" and print
+    the holder's name right under it, without a label; or open with the name itself, followed
+    by "S/O" and the like."""
+    lines = [" ".join(line.split()) for line in text.splitlines()[:4]]
+
+    def is_name(line: str) -> bool:
+        return bool(re.fullmatch(r"[A-Z][A-Za-z .&']{2,60}", line)) and not NOT_A_NAME.search(line)
+
+    if len(lines) > 1 and is_name(lines[0]) and re.match(r"[SDWC]/O\b", lines[1], re.I):
+        return lines[0]
+    for above, line in zip(lines, lines[1:], strict=False):
+        if OPENING_LINE.fullmatch(above) and is_name(line):
+            return line
+    return ""
 
 
 def _address(text: str) -> str:
@@ -192,7 +223,7 @@ def _address(text: str) -> str:
     if labelled := _labelled("address", text):
         return labelled
     block = _labelled("@address block", text)
-    return block.removeprefix(_name(text)).strip()  # some banks print the name above it
+    return block  # with the name where it is printed above it, as CRIF gives it
 
 
 def _labelled(label: str, text: str) -> str:

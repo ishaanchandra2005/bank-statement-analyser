@@ -334,3 +334,24 @@ def test_counterparty_and_mode_as_orchestrator_gives_them_for_pdfs() -> None:
     assert mode_label("MB/IMPS/612105000001/TEST USER/TESTBANK") == "IMPS"
     assert mode_label("MB/TEST USER/000123") == "MB_TRANSFER"
     assert mode_label("CASH-AEPS-ONUS-TEST-000123") == "AEPS"
+
+
+def test_counterparty_in_further_narration_formats() -> None:
+    def party(text: str) -> str:
+        return party_name(text, counterparty(text))
+
+    # a reference of letters and digits is not the name
+    assert party("UPI/DR/AXI612105000001/TEST STORES") == "test stores"
+    # a time between the reference and the ID
+    assert party("UPI/612105000001/10:15:30/UPI/test@okbank/PAY") == "test@okbank"
+    # the party printed before the word UPI
+    assert party("AB12345/TEST STORES/TESTBANK/test@okbank/UPI/612105000001/PAY") == "test stores"
+    assert party("MPAY/UPI/TRTR/612105000001/TESTBANK/TEST USER/AB123") == "test user"
+    # the name in a bracket after the ID, cut off where the column ends
+    assert party("UPI:612105000001:test@okbank(TEST STO") == "test sto test@okbank"
+    # words for the kind of transfer are not a name
+    assert party("BY NEFT TRF:ACME WIDGETS LTD AB123456:") == "acme widgets ltd"
+    assert party("ACME WIDGETS NEFT-AB123456-OTHER") == "acme widgets"
+    # no ID where the narration begins with the time
+    assert party("10:15:30 UPIAB/612105000001/CR/TEST USER/TESTBANK/test@okbank") == "test user"
+    assert party("UPIAB/612105000001/CR/TEST USER/TESTBANK/test@okbank") == "test user test@okbank"

@@ -870,6 +870,7 @@ def _centred_rows(lines: list[list[dict[str, Any]]], memory: Memory) -> list[Row
             memory.centred = True
         if not memory.centred:  # narrations of one line fit either way: decide on a later page
             return None
+    ends = _one_line_above(lines, usable, dated, ends) or ends
     result = []
     start = 0
     for index, end in zip(dated, ends, strict=True):
@@ -886,6 +887,37 @@ def _centred_rows(lines: list[list[dict[str, Any]]], memory: Memory) -> list[Row
         result.append(row)
         start = end
     return result
+
+
+def _one_line_above(
+    lines: list[list[dict[str, Any]]], usable: list[int], dated: list[int], ends: list[int]
+) -> list[int] | None:
+    """Where each row ends if every narration begins on the one line just above its date and
+    goes on below it, however long it is. Some banks print them so: the date then stands
+    between the first two lines, not at the middle. Returns None unless the page is like that:
+    centred does not fit it, and each date has a line of narration close above it."""
+
+    def top(position: int) -> float:
+        return float(lines[usable[position]][0]["top"])
+
+    places = [usable.index(index) for index in dated]
+    start, fits = 0, True
+    for place, end in zip(places, ends, strict=True):
+        middle = (top(start) + top(end - 1)) / 2
+        fits = fits and abs(middle - top(place)) < 2 and (end - start > 1 or end == len(usable))
+        start = end
+    text = [position for position in range(len(usable)) if usable[position] not in dated]
+    gaps = sorted(top(b) - top(a) for a, b in pairwise(text) if b == a + 1)
+    if fits or len(dated) < 3 or not gaps:
+        return None
+    pitch = gaps[len(gaps) // 2]
+    starts = []
+    for number, place in enumerate(places):
+        before = places[number - 1] if number else -1
+        if place - 1 <= before or not 0 < top(place) - top(place - 1) <= 0.75 * pitch:
+            return None
+        starts.append(place - 1)
+    return [*starts[1:], len(usable)]
 
 
 def _close_above(lines: list[list[dict[str, Any]]], usable: list[int], dated: list[int]) -> bool:

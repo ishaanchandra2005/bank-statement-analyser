@@ -100,25 +100,28 @@ def fraud_indicators(sheet: Sheet, findings: list[tuple[AccountData, list[Findin
                 sheet.sheet.cell(line, 3, "TRUE" if file.get(key) else "FALSE")
                 line += 1
     line += 2
-    for account, found in findings:
-        sheet.title(line, "Soft Indicators", 2)
-        sheet.title(line, account.number, 4, first=3)
-        sheet.headings(line + 1, ["Fraud Type", "Description", "Triggered", "Count"], "center")
-        line += 2
-        for finding in found:
-            values: list[str] = [
-                finding.name,
-                finding.description,
-                "Yes" if finding.triggered else "No",
-            ]
-            for column in range(1, 5):
-                value = finding.count if column == 4 else values[column - 1]
-                cell = sheet.sheet.cell(line, column, value)
+    # One table for all accounts: "Triggered" and "Count" of each account side by side.
+    sheet.title(line, "Soft Indicators", 2)
+    heads = ["Fraud Type", "Description"]
+    for place, (account, _) in enumerate(findings):
+        sheet.title(line, account.number, 4 + 2 * place, first=3 + 2 * place)
+        heads += ["Triggered", "Count"]
+    sheet.headings(line + 1, heads, "center")
+    line += 2
+    for row, first in enumerate(findings[0][1] if findings else []):
+        of_each = [found[row] for _, found in findings]
+        blue = Font(name="Calibri", size=11, color="0000FF")
+        for column, text in ((1, first.name), (2, first.description)):
+            cell = sheet.sheet.cell(line, column, text)
+            if of_each[0].triggered:
+                cell.font = blue
+        for place, finding in enumerate(of_each):
+            for column, value in ((3, "Yes" if finding.triggered else "No"), (4, finding.count)):
+                cell = sheet.sheet.cell(line, column + 2 * place, value)
                 if finding.triggered:
-                    cell.font = Font(name="Calibri", size=11, color="0000FF")
-            sheet.wrap(line, 2)
-            line += 1
-        line += 2
+                    cell.font = blue
+        sheet.wrap(line, 2)
+        line += 1
     sheet.fit(widths={2: 100.7})
 
 

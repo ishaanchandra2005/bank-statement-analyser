@@ -16,7 +16,8 @@ NOISE = re.compile(
     r"|(wdl|dep) tfr( \w+)?|(neft|rtgs|ach|nach) ?(dr|cr|d|c)"
     r"|recd|inet|impsa[rb]|bna|atw|ift|(cr|dr)|p2al|ib funds transfer (cr|dr)"
     r"|n|bil|atm (cash|wdl).*|cash dep.*|interest.*|payment|paym|pay|sent|bil|pos|mandate"
-    r"|si|emi|loan|chq|cheque|clg|ref|no|bank|[a-z]{4}0\w{6})$",
+    r"|si|emi|loan|chq|cheque|clg|ref|no|bank|[a-z]{4}0\w{6}"
+    r"|by (neft |rtgs |imps )?(trf|transfer)|(neft|rtgs|imps) trf)$",
     re.I,
 )
 LOAN_INSTALMENT = "LO_03"
@@ -32,6 +33,11 @@ def payment_mode(description: str) -> str:
 
 UPI_START = re.compile(r"\bUPI(?:A[RB]| ?IN| ?OUT)?(?=[/-])", re.I)
 UPI_FILLER = re.compile(r"^(upi.*|payment.*|paym?|sent.*|na|collect.*|\W*)$", re.I)
+UPI_REFERENCE = re.compile(r"[A-Za-z]{0,6}\d{6,}")  # also "<letters><digits>"
+CLOCK = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")
+STARTS_WITH_TIME = re.compile(r"\d{1,2}:\d{2}:\d{2} ")
+# "UPI:<ref>:<ID>(<name>", cut off wherever the column ends
+UPI_WITH_BRACKET = re.compile(r"UPI:\d+:([^()\s:]*@[^()\s:]*)(?:\(([^):]*))?", re.I)
 
 
 def _words(text: str) -> str:
@@ -46,11 +52,22 @@ def upi_party(description: str) -> tuple[str, str]:
       UPI/P2A/<ref>/<name>/<bank>        UPI/<name>/<ref>/...
       UPI/<ref>/<time>/UPI/<ID>          UPI IN/<ref>/<ID>                 UPIOUT/<ref>/<ID>
       UPI-<name>-<ID>-<IFSC>-<ref>       UPI-DR-<ref>-<name>-<bank>
+      <ref>/<name>/<bank>/<ID>/UPI/<ref>/...                               (the party comes first)
+      <app>/UPI/TRTR/<ref>/<bank>/<name>/...
+      UPI:<ref>:<ID>(<name>)
     """
+    if bracket := UPI_WITH_BRACKET.match(description):
+        return _words(bracket[2] or ""), bracket[1]
     start = UPI_START.search(description)
     if not start:
         return "", ""
     rest = description[start.end() + 1 :]
+    before = [_words(part) for part in description[: start.start()].split("/")]
+    told = next((index for index, part in enumerate(before) if "@" in part), 0)
+    if told >= 2 and before[told - 2].replace(" ", "").isalpha():
+        return before[told - 2], ""
+    if two_after := re.match(r"TRTR/\d+/[^/]*/([^/]+)", rest, re.I):
+        return _words(two_after[1]), ""
     if description[start.end()] == "-":
         return _dashed_upi_party(rest)
     parts = [_words(part) for part in rest.split("/")]
@@ -59,9 +76,13 @@ def upi_party(description: str) -> tuple[str, str]:
     for part in parts:
         if not had_type and re.fullmatch(r"DR|CR|REV|P2A|P2M", part, re.I):
             had_type = True
-        elif not has_ref and part.isdigit():
+        elif not has_ref and (part.isdigit() or had_type and UPI_REFERENCE.fullmatch(part)):
             has_ref = True
-        elif part.isdigit() and not had_type and "UPI" in parts[codes + 1 : codes + 2]:
+        elif (
+            (part.isdigit() or CLOCK.fullmatch(part))
+            and not had_type
+            and "UPI" in (parts[codes + 1 : codes + 2])
+        ):
             had_type = True  # a time
         else:
             break
@@ -89,6 +110,7 @@ def _dashed_upi_party(rest: str) -> tuple[str, str]:
 
 SEPARATED = re.compile(r"[/*|:@-]")
 MODE_BEFORE_NAME = re.compile(r"(NEFT|RTGS|IMPS) [A-Za-z][^/]*?/", re.I)
+MODE_AT_AN_END = re.compile(r"^(neft|rtgs|imps) (?=\S)|(?<=\S) (neft|rtgs|imps)$", re.I)
 UPI_BY_REFERENCE = re.compile(r"UPI/RRN \d+", re.I)  # "UPI/RRN <reference>/...": no name
 
 
@@ -108,7 +130,8 @@ def counterparty(description: str) -> str:
         description = description.split(" ", 1)[1]
     description = re.sub(r" [A-Z]{4,5}[A-Z0-9]*\d{3,}$", "", description)  # NEFT reference
     for part in re.split(r"[/*|:]|(?<=\S)-|-(?=\S)", description):
-        name = _words(part)
+        name = MODE_AT_AN_END.sub("", _words(part)).strip()
+        name = re.sub(r"(?<=[A-Za-z]) [A-Z]{2,5}[A-Z0-9]*\d{3,}$", "", name)  # a reference after it
         letters = sum(char.isalpha() for char in name)
         if letters < 3 or "@" in name or NOISE.match(name):
             continue
@@ -122,6 +145,8 @@ def party_name(description: str, name: str) -> str:
     _, handle = upi_party(description)
     if not name and description.isdigit():
         return description
+    if STARTS_WITH_TIME.match(description) and name:
+        handle = ""  # CRIF leaves the ID out where the narration begins with the time
     return (name if handle.upper() == name else f"{name} {handle}").strip().lower()
 
 

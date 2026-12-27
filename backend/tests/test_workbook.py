@@ -13,12 +13,14 @@ from openpyxl.workbook import Workbook
 from app.pipeline.analytics import build_analytics
 from app.pipeline.statement import Account, Profile, Txn
 from app.workbook import score
+from app.workbook.build import fraud_indicators
 from app.workbook.cash_flow import cash_flow, is_emi
 from app.workbook.emi_gaps import probable_bounces
 from app.workbook.fraud import is_holiday, soft_indicators
 from app.workbook.order import category_order, java_order
 from app.workbook.rows import AccountData, Row
 from app.workbook.source import short_name, shown_name
+from app.workbook.style import Sheet
 from scripts.generate_statements import make_entries, make_statement
 
 NUMBER = "12345678901"
@@ -211,3 +213,41 @@ def test_irregular_salary_means_a_month_was_skipped() -> None:
 
     assert irregular(1, 3)
     assert not irregular(1, 2, 3)
+
+
+def test_risk_areas_begin_where_orchestrator_begins_them() -> None:
+    areas = {value: score.band(value) for value in (645, 646, 661, 662, 684, 685, 705, 706)}
+    assert areas[645] == ("Very High", 1) and areas[646] == ("High", 2)
+    assert areas[661] == ("High", 2) and areas[662] == ("Medium", 3)
+    assert areas[684] == ("Medium", 3) and areas[685] == ("Low", 4)
+    assert areas[705] == ("Low", 4) and areas[706] == ("Very Low", 5)
+    assert score.MIN_DAYS == 62
+
+
+def test_soft_indicators_of_two_accounts_stand_side_by_side() -> None:
+    day = date(2026, 1, 5)
+    first = _account((day, 100, "RE_00", "UPI/CR/1/TEST"), (day, -100, "OO_00", "UPI/DR/2/TEST"))
+    second = _account((day, 500, "RE_00", "UPI/CR/3/TEST"))
+    second.number = "2"
+    page = Sheet(openpyxl.Workbook().create_sheet("Fraud Indicators"))
+    fraud_indicators(page, [(first, soft_indicators(first)), (second, soft_indicators(second))])
+    cells = page.sheet
+    start = next(row for row in range(1, 30) if cells.cell(row, 1).value == "Soft Indicators")
+    assert (cells.cell(start, 3).value, cells.cell(start, 5).value) == ("1", "2")
+    heads = [cells.cell(start + 1, column).value for column in range(1, 7)]
+    assert heads == ["Fraud Type", "Description", "Triggered", "Count", "Triggered", "Count"]
+    assert cells.cell(start + 2, 5).value in ("Yes", "No")
+    titles = [cells.cell(row, 1).value for row in range(1, cells.max_row + 1)]
+    assert titles.count("Soft Indicators") == 1
+
+
+def test_an_atm_charge_is_not_a_suspicious_withdrawal() -> None:
+    day = date(2026, 3, 2)
+    account = _account(
+        (day, -1234, "OO_01", "ATM WDL 000123 TESTTOWN"),
+        (day, -118, "TF_01", "ATM ANNUAL CHARGES"),
+        (day, -23, "TF_01", "ATM WDL.CHRG TESTBANK-000123"),
+        opening=5000,
+    )
+    found = {finding.name: finding for finding in soft_indicators(account)}
+    assert found["Suspicious ATM Withdrawals"].count == 1

@@ -117,7 +117,7 @@ def _odd_atm(row: Row) -> bool:
         and not _is_round(row)
         and row.mode not in ("UPI", "POS")
         and bool(re.search(r"\batm\b", text))
-        and not re.search(r"\bamc\b|usage charge", text)
+        and not re.search(r"\bamc\b|usage charge|\bcharges\b|chrg\b|\bgst\b", text)
     )
 
 

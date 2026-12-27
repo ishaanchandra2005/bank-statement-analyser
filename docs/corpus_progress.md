@@ -132,3 +132,14 @@ One line per change. Numbers are counts of transactions unless stated.
   Changes: account numbers printed apart from their label, the heading "NARATION", a heading
   printed as "Instr   No", rows printed on two lines, counterparty and payment-mode rules, and
   categories retrained on 665,775 rows. Transaction IDs are random and can never be the same.
+- Second round against the 555 linked requests: 79.54% -> 79.99% of cells (kept-out requests
+  73.83% -> 74.23%; their Counter Party column 66.4% -> 71.8%). No request's dates, amounts
+  or balances changed; the 13 cases stay at 79.91% and the Account Aggregator check is unchanged.
+  Holder name the same as Orchestrator's in 415 of 515 single-file requests (275 before),
+  address in 205 (96 before): names beside the account number, under "Name & Address", under
+  a column heading or the title; the address keeps the name printed above it.
+  Also: narrations that begin on the line above their date, counterparty formats, short bank
+  names of 20 banks, soft indicators of several accounts side by side, ATM charges.
+- Score: two fixed rules found in 750 results and applied: no score for 61 days or fewer, and
+  the risk areas begin at 646, 662, 685 and 706. The score itself is a model over 20 measures
+  (Orchestrator's own factor list); it could not be rebuilt as a rule and stays an estimate.

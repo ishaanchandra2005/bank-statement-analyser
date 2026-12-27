@@ -1616,3 +1616,95 @@ def test_a_statement_that_prints_every_row_on_two_lines() -> None:
     few = [row(f"UPI/DR/Q{n}/TEST", "10.00", f"{1000 - 10 * n}.00") for n in range(1, 60)]
     few[30:30] = [row("UPI/DR/ANOTHER/PAYMENT", "10.00", "700.00")]
     assert len(_build_transactions(few, MissingCounts())[0]) == 60
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # the name on the line under "Name & Address", beside the account number
+        "Name & Address : Customer ID : 100200 Branch : TESTTOWN\n"
+        "TEST USER Account Number : 500100200300 IFSC : TEST0001234",
+        # written in small letters beside the account number
+        "Account Statement\nTest User Account No. 500100200300\nAccount Type Savings",
+        "CUSTOMER DETAILS :TEST USER\n12 TEST STREET",
+        "TEST USER\nJoint Holder:- -\n12 TEST STREET\nCustomer ID: 100200",
+        # labels and values of two columns run together where the name was looked for by place
+        "Name : TEST USER Branch Name : TESTTOWN\n@Holder: : ***200 : TEST USER : 12 TEST STREET",
+        "Testland Bank\nTEST USER\nDate: 01 Jan 2026\nAccount Number : 500100200300",
+        "Customer : TEST USER Customer Id : AB100\nName T\n@Holder: : TEST USER",
+        "Account Statement\nTEST USER\nAccount Number: 500100200300 Customer ID: 100200",
+        "TEST USER\nS/O: TEST FATHER,12\n,TEST STREET\nAccount Number:500100200300",
+        # a title tells more than a place beside the account number
+        "City : TESTTOWN 500001\nMR TEST USER\nTESTSTATE INDIA Account No : 500100200300",
+    ],
+)
+def test_holder_name_in_further_layouts(text: str) -> None:
+    assert read_profile(text).name.upper().removeprefix("MR ") == "TEST USER"
+
+
+def test_words_of_a_heading_beside_the_account_number_are_not_a_name() -> None:
+    assert read_profile("Savings Account No. 500100200300\nBalance 10.00").name == ""
+
+
+def test_narrations_that_begin_one_line_above_their_date() -> None:
+    def dated(top: float, day: str, amount: str, balance: str) -> list[dict[str, object]]:
+        return _line(top, (day, 27), (amount, 340), (balance, 530))
+
+    # Lines of a narration are 10 apart; the date stands between the first two, however many
+    # lines there are. Read as centred, the long narrations would spill into their neighbours.
+    lines = [
+        HEADING,
+        _line(30, ("CASH", 107)),
+        dated(35, "01-01-2026", "15.00", "115.00"),
+        _line(40, ("DEPOSIT", 107)),
+        _line(50, ("NEFT-AB1-", 107)),
+        dated(55, "02-01-2026", "5.00", "120.00"),
+        _line(60, ("TEST USER-", 107)),
+        _line(70, ("AB123-", 107)),
+        _line(80, ("SALARY", 107)),
+        _line(90, ("UPI/CR/2", 107)),
+        dated(95, "03-01-2026", "1.00", "121.00"),
+        _line(100, ("/TEST", 107)),
+        _line(110, ("/SHOP", 107)),
+        _line(120, ("ATM", 107)),
+        dated(125, "04-01-2026", "2.00", "123.00"),
+        _line(130, ("CASH", 107)),
+    ]
+    rows = _read_words(lines, Memory()).rows
+    assert [row["description"] for row in rows] == [
+        "CASH\nDEPOSIT",
+        "NEFT-AB1-\nTEST USER-\nAB123-\nSALARY",
+        "UPI/CR/2\n/TEST\n/SHOP",
+        "ATM\nCASH",
+    ]
+
+
+def test_name_under_a_column_heading_of_a_small_table() -> None:
+    lines = [
+        _line(100, ("Customer Details", 50)),
+        _line(128, ("Name", 76), ("Holder Type", 271), ("Customer ID", 417)),
+        _line(156, ("DEMO PERSON", 76), ("Primary Holder", 271), ("AB100200", 417)),
+    ]
+    assert find_details(lines)["Holder"] == "DEMO PERSON"
+
+
+def test_name_and_address_under_one_label() -> None:
+    lines = [
+        _line(106, ("Name & Address :", 25), ("Customer ID :", 200), ("100200", 260)),
+        _line(126, ("DEMO PERSON", 25), ("Account Number :", 183), ("500100200300", 270)),
+        _line(146, ("1-SAMPLE-STREET", 25), ("Account Open", 198), ("01-01-2020", 260)),
+        _line(166, ("TESTCITY 500001", 25), ("Account Type :", 195), ("SB", 260)),
+        _line(250, ("STATEMENT OF ACCOUNT", 150)),
+    ]
+    details = find_details(lines)
+    assert details["Holder"] == "DEMO PERSON"
+    assert details["Address block"] == "DEMO PERSON 1-SAMPLE-STREET TESTCITY 500001"
+
+
+def test_address_keeps_the_name_printed_above_it() -> None:
+    text = "Account Number : 500100200300\n@Address block: TEST USER 12 TEST STREET TESTCITY 500001"
+    profile = read_profile(f"{text}\n@Address heading: TEST USER")
+    assert (profile.name, profile.address) == (
+        "TEST USER",
+        "TEST USER 12 TEST STREET TESTCITY 500001",
+    )
