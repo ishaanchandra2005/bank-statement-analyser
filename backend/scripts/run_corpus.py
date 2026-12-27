@@ -42,7 +42,8 @@ COLUMNS = [
     "accounts", "rows", "breaks", "dropped_amount", "dropped_type", "dropped_date",
     "missing_value_date", "missing_balance", "checked", "dates_from_neighbours",
     "uncertain_dates", "out_of_order", "overdrawn_unsigned", "direction_from_balance",
-    "page_gaps", "restarts", "seconds", "duplicate_of", "sha256",
+    "page_gaps", "restarts", "amount_in_text", "zero_rows",
+    "undone_at_once", "odd_balances", "notes", "seconds", "duplicate_of", "sha256",
     "account_hashes", "first_date", "last_date", "account_periods", "headings",
 ]  # fmt: skip
 
@@ -109,6 +110,11 @@ def _examine(path: Path, password: str) -> Json:
         "direction_from_balance": facts.direction_from_balance,
         "page_gaps": facts.page_gaps,
         "restarts": facts.restarts,
+        "amount_in_text": facts.amount_in_text,
+        "zero_rows": facts.zero_rows,
+        "undone_at_once": facts.undone_at_once,
+        "odd_balances": facts.odd_balances,
+        "notes": facts.notes,
         "reader": reader,
         "fields": "|".join(_fields(facts.headings)),
         "headings": " | ".join(facts.headings),

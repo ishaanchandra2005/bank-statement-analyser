@@ -36,6 +36,7 @@ CELL_MARGIN = 2.0  # Account Aggregator statements start each value this far int
 
 TIME = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")
 CARRIED = re.compile(r"\b(brought|carried) forward\b|\b([bc])/f\b", re.IGNORECASE)
+FRONT_LINES = 120  # how much of the pages before the first table is kept
 NO_HEADING = ["Date", "Description", "Amount", "Balance"]  # of a table printed without one
 CURRENCY = re.compile(r"^([-+]|inr|rs\.?|₹)$", re.IGNORECASE)
 
@@ -75,6 +76,7 @@ class Memory:
         default_factory=dict
     )
     cut_date: str = ""  # the date of a row whose other half is on the next page
+    front: list[str] = field(default_factory=list)  # lines of the pages before the first table
     page_gaps: int = 0  # pages whose balance brought forward is not the one carried forward
     heading: list[str] = field(default_factory=list)  # the first heading, as printed
     summary: list[str] = field(default_factory=list)  # lines with a printed balance or total
@@ -98,6 +100,12 @@ def read_page(page: Any, memory: Memory) -> PageRows:
         above = [line for line in lines if _text(line) in printed_above]
         for label, value in find_details(above).items():
             result.preamble += f"\n@{label}: {value}"
+        # What the pages before the first table say, such as the bank's name on a cover
+        # page, comes after the text above the table itself, which goes first.
+        result.preamble += "".join(f"\n{text}" for text in memory.front)
+        memory.front = []
+    elif not result.rows and not memory.heading and len(memory.front) < FRONT_LINES:
+        memory.front += texts[: FRONT_LINES - len(memory.front)]
     return result
 
 

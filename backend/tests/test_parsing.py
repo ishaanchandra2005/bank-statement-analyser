@@ -129,7 +129,19 @@ def test_dates() -> None:
     assert parse_date("hello") is None
 
 
+def test_a_date_with_the_year_first_and_slashes_is_read() -> None:
+    from datetime import date
+
+    assert parse_date("2026/03/12") == date(2026, 3, 12)
+    assert parse_date("2026.03.12 UPI") == date(2026, 3, 12)
+    assert parse_date("12/03/2026") == date(2026, 3, 12)
+
+
 def test_money() -> None:
+    # Figures of a narration that ran over into the cell stand before the amount itself.
+    assert parse_money("7001234001\nINR500.00") == (50000, None)
+    assert parse_money("INR 1,250.50 7001234") == (125050, None)
+    assert parse_money("INR1.00 2384E51A7") == (100, None)
     assert parse_money("1.2806065E7") == (1280606500, None)
     assert parse_money("1,23,456.78") == (12345678, None)
     assert parse_money("500.00 Dr") == (50000, "D")
@@ -1139,3 +1151,185 @@ def test_the_printed_opening_balance_shows_which_way_the_first_amount_went() -> 
     missing = MissingCounts()  # an opening balance that does not fit says nothing
     txns, _ = _build_transactions(rows, missing, openings=[1_00])
     assert [txn.amount for txn in txns] == [500] and missing.type == 1
+
+
+def test_an_amount_printed_as_one_word_with_a_long_narration_is_found_by_the_balance() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, text: str, balance: str, credit: str = "") -> dict[str, str]:
+        made = {"date": f"{day:02d}/01/2026", "description": text, "balance": balance}
+        return made | ({"credit": credit} if credit else {})
+
+    rows = [
+        row(1, "UPI/P1", "2,000.00", credit="2,000.00"),
+        row(2, "UPI/7001234/SHOP/99011,250.50\nMORE", "749.50"),  # ...9901 and 1,250.50 out
+        row(3, "UPI/P3", "759.50", credit="10.00"),
+        row(4, "UPI/7001234/SHOP/45.00", "999.00"),  # these figures are not the change
+        row(5, "UPI/700/SHOP1,/X20Y0.00", "2,199.00"),  # 1,200.00 printed over "/SHOP/XY"
+    ]
+    facts, missing = Facts(), MissingCounts()
+    txns, wrong = _build_transactions(rows, missing, facts=facts)
+    assert [txn.amount for txn in txns] == [200000, -125050, 1000, 120000]
+    assert txns[1].description == "UPI/7001234/SHOP/9901 MORE"
+    assert txns[3].description == "UPI/700/SHOP/XY"
+    assert (wrong, missing.amount, facts.amount_in_text) == (0, 1, 2)
+
+
+def test_a_row_of_nothing_but_zeros_is_left_out_and_is_not_a_balance() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, text: str, **figures: str) -> dict[str, str]:
+        return {"date": f"{day:02d}/01/2026", "description": text} | figures
+
+    rows = [
+        row(1, "UPI/P1", credit="50.00", balance="50.00"),
+        row(2, "CHARGES", balance="0.00"),  # the amount of a charge that was not taken
+        row(3, "UPI/P3", debit="20.00", balance="30.00"),
+        row(4, "NOTHING", credit="0.00", balance="0.00"),
+        row(5, "UPI/P5", credit="5.00", balance="35.00"),
+    ]
+    facts, missing = Facts(), MissingCounts()
+    txns, wrong = _build_transactions(rows, missing, facts=facts)
+    assert [txn.amount for txn in txns] == [5000, -2000, 500]
+    assert (wrong, missing.amount, facts.zero_rows, facts.checked) == (0, 0, 2, 2)
+
+    # If the account really went to zero there, the rows around it do not add up: a break.
+    rows[2] = row(3, "UPI/P3", credit="20.00", balance="20.00")
+    _, wrong = _build_transactions(rows[:3], MissingCounts())
+    assert wrong == 1
+
+
+def test_a_payment_taken_back_at_once_is_printed_with_one_balance_and_is_no_break() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, column: str, amount: str, balance: str) -> dict[str, str]:
+        return {
+            "date": f"{day:02d}/01/2026",
+            "description": "X",
+            column: amount,
+            "balance": balance,
+        }
+
+    rows = [
+        row(1, "credit", "100.00", "100.00"),
+        row(2, "debit", "40.00", "100.00"),  # failed, and
+        row(2, "credit", "40.00", "100.00"),  # given back: the balance never showed it
+        row(3, "debit", "10.00", "90.00"),
+    ]
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert [txn.amount for txn in txns] == [10000, -4000, 4000, -1000]
+    assert (wrong, facts.undone_at_once) == (0, 2)
+
+    rows[2] = row(2, "credit", "30.00", "100.00")  # not the same amount: still breaks
+    _, wrong = _build_transactions(rows, MissingCounts())
+    assert wrong == 2
+
+
+def test_one_balance_that_is_not_of_the_series_is_not_a_break_if_the_amounts_add_up() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, column: str, amount: str, balance: str) -> dict[str, str]:
+        return {
+            "date": f"{day:02d}/01/2026",
+            "description": "X",
+            column: amount,
+            "balance": balance,
+        }
+
+    rows = [
+        row(1, "credit", "100.00", "100.00"),
+        row(2, "debit", "40.00", "7.31"),  # some other figure; 60.00 would be the balance
+        row(3, "credit", "5.00", "65.00"),  # 100 - 40 + 5: nothing is missing
+        row(4, "debit", "10.00", "55.00"),
+    ]
+    facts = Facts()
+    txns, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert [txn.balance for txn in txns] == [10000, 731, 6500, 5500]  # kept as printed
+    assert (wrong, facts.odd_balances) == (0, 1)
+
+    rows[2] = row(3, "credit", "5.00", "64.00")  # now a rupee is missing: breaks
+    rows[3] = row(4, "debit", "10.00", "54.00")
+    _, wrong = _build_transactions(rows, MissingCounts())
+    assert wrong == 2
+
+
+def test_rows_under_the_heading_of_another_table_are_not_transactions_that_were_lost() -> None:
+    rows = [
+        {"date": "01/01/2026", "description": "UPI/P1", "credit": "50.00", "balance": "50.00"},
+        {"date": "Deposit Type", "description": "Account Number", "debit": "Maturity Date",
+         "credit": "ROI (%)", "balance": "Balance"},
+        {"date": "FD", "description": "9900000012", "debit": "01-01-2027", "credit": "7.10",
+         "balance": "1,00,000.00 Cr"},
+        {"date": "02/01/2026", "description": "UPI/P2", "debit": "20.00", "balance": "30.00"},
+    ]  # fmt: skip
+    missing = MissingCounts()
+    txns, wrong = _build_transactions(rows, missing)
+    assert [txn.amount for txn in txns] == [5000, -2000]
+    assert (wrong, missing.start_date, missing.amount) == (0, 0, 0)
+
+
+def test_an_address_beside_its_label_that_is_part_of_no_block_does_not_stop_the_reading() -> None:
+    from app.pipeline.parsers.holder import Segment, _labelled_address
+
+    def word(text: str, x0: float, top: float) -> dict[str, object]:
+        return {"text": text, "x0": x0, "x1": x0 + 6 * len(text), "top": top, "bottom": top + 9}
+
+    lines = [
+        [word("Address", 40, 100), word("12 SAMPLE ROAD", 120, 100), word("IFSC", 400, 100)],
+        [word("SAMPLE TOWN", 120, 112)],
+    ]
+    segments = [Segment(40, 100, "Address"), Segment(120, 100, "12 SAMPLE ROAD")]
+    assert _labelled_address(lines, segments, blocks=[]).startswith("12 SAMPLE ROAD")
+
+
+def test_amounts_printed_without_their_zeros_and_notes_beside_an_unmoved_balance() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(day: int, text: str, balance: str, **more: str) -> dict[str, str]:
+        return {"date": f"{day:02d}/01/2026", "description": text, "balance": balance} | more
+
+    rows = [
+        row(1, "UPI/P1", "2000.00", credit="2000.00"),
+        row(2, "UPI/7001234/SHOP 500\nMORE", "1500.00"),  # 500 out, printed as "500"
+        row(3, "UPI/7001234/SHOP 12.5", "1512.50"),
+        row(4, "LIMIT CHANGED TO Rs.5000.000", "1512.50"),  # the balance did not move: a note
+        row(5, "UPI/7001234/SHOP 77", "1500.00"),  # 77 is not the change of 12.50
+        {"date": "06/01/2026", "description": "0.00 0.00 3.5000"},  # totals under the table
+    ]
+    facts, missing = Facts(), MissingCounts()
+    txns, wrong = _build_transactions(rows, missing, facts=facts)
+    assert [txn.amount for txn in txns] == [200000, -50000, 1250]
+    assert txns[1].description == "UPI/7001234/SHOP MORE"
+    assert (wrong, missing.amount, facts.amount_in_text, facts.notes) == (0, 1, 2, 1)
+
+
+def test_rows_of_an_earlier_period_after_later_ones_begin_another_statement() -> None:
+    from app.pipeline.statement import Facts
+
+    def row(month: int, column: str, amount: str, balance: str) -> dict[str, str]:
+        return {
+            "date": f"05/{month:02d}/2026",
+            "description": "X",
+            column: amount,
+            "balance": balance,
+        }
+
+    rows = [
+        row(3, "credit", "100.00", "100.00"),
+        row(4, "debit", "40.00", "60.00"),
+        row(1, "credit", "5.00", "905.00"),  # January after April: another statement
+        row(2, "debit", "5.00", "900.00"),
+    ]
+    facts = Facts()
+    _, wrong = _build_transactions(rows, MissingCounts(), facts=facts)
+    assert (wrong, facts.restarts, facts.checked) == (0, 1, 2)
+
+    opening = {"date": "01/03/2026", "description": "", "balance": "0.00"}
+    missing = MissingCounts()  # a first line with a date and a balance only: where it starts
+    txns, wrong = _build_transactions([opening, *rows[:2]], missing)
+    assert (len(txns), wrong, missing.amount) == (2, 0, 0)
+
+    rows[2] = row(5, "credit", "5.00", "905.00")  # later in time: that is a break
+    _, wrong = _build_transactions(rows[:3], MissingCounts())
+    assert wrong == 1

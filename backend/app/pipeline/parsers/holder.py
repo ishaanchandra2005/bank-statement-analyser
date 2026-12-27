@@ -115,7 +115,7 @@ def _labelled_address(
     if not beside or label.left > middle:
         return ""
     value = beside[0]
-    block = next(block for block in blocks if value in block)
+    block = next((block for block in blocks if value in block), [value])
     if block[0] is not value:  # centred on its label
         return _join(block)
     text, last = [value.text], value.top

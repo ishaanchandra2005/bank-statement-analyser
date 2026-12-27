@@ -5,11 +5,11 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 DATE_FORMATS = (
-    "%d/%m/%Y %d/%m/%y %d-%m-%Y %d-%m-%y %d.%m.%Y %d.%m.%y %Y-%m-%d "
+    "%d/%m/%Y %d/%m/%y %d-%m-%Y %d-%m-%y %d.%m.%Y %d.%m.%y %Y-%m-%d %Y/%m/%d %Y.%m.%d "
     "%d-%b-%Y %d-%b-%y %d/%b/%Y %d-%B-%Y"
 ).split() + ["%d %b %Y", "%d %b %y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y"]
 DATE_PATTERN = (
-    r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}-\d{2}-\d{2}"
+    r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}[-/.]\d{2}[-/.]\d{2}"
     r"|\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{2,4}|[A-Za-z]{3,9} \d{1,2}, \d{4}"
 )
 DATE_AT_START = re.compile(rf"\s*({DATE_PATTERN})(?!\d)")
@@ -19,9 +19,13 @@ MONEY_WORD = re.compile(
 )
 # Large amounts are sometimes printed in scientific notation: 1.28E7 is 1.28 crore.
 # Less than a rupee may be printed without its zero: ".35". After "Rs" the dot ends the word.
+CURRENCY_MARK = re.compile(r"(?<![a-z])(?:inr|rs\.?|₹)\s*[-+(]?\s*\.?\d", re.I)
 MONEY = re.compile(
     r"\d(?:\.\d+)?E\d{1,2}(?!\d)|\d[\d,]*(?:\.\d{1,2})?|(?<![\d.])(?<!rs)\.\d{2}(?![\d,.])", re.I
 )
+
+PLAIN_MONEY = re.compile(r"\d[\d,]*(?:\.\d{1,2})?|(?<![\d.])(?<!rs)\.\d{2}(?![\d,.])", re.I)
+SCIENTIFIC = re.compile(r"\D*\d(?:\.\d+)?E\d{1,2}\D*", re.I)  # the whole text is one such number
 
 # Checked in this order: "Value Date" must be tried before "Date", and so on.
 HEADINGS: list[tuple[str, re.Pattern[str]]] = [
@@ -75,8 +79,13 @@ def parse_date(text: str) -> date | None:
 
 def parse_money(text: str) -> tuple[int, str | None] | None:
     """Paise and the Dr/Cr marker, if one is printed. A minus sign or brackets mean Dr."""
+    marked = CURRENCY_MARK.search(text)
+    if marked and re.search(r"\d", text[: marked.start()]):
+        text = text[marked.start() :]  # figures before "INR 500.00" are not the amount
     clean = re.sub(r"\s", "", text)
     match = MONEY.search(clean)
+    if match and "e" in match.group().lower() and not SCIENTIFIC.fullmatch(clean):
+        match = PLAIN_MONEY.search(clean)  # "1.00" and then "12E4..." of a narration
     if not match:
         return None
     try:

@@ -84,3 +84,20 @@ One line per change. Numbers are counts of transactions unless stated.
   printing, are not rows that were lost. A statement with no transactions is UNVERIFIABLE.
 - Check after fixes 23-29: tests 211 pass; Pdf Analytics set unchanged (79.76% of 176,641);
   Account Aggregator set 223,377 the same + 86 + 9 proven differences = 223,472 as before.
+- Full run 3 (code of fixes 1-29): 2,144 VERIFIED, 176 NEEDS_FIX, 104 UNKNOWN_BANK, 51 NO_TABLE of
+  2,932 files (copies included).
+- Fix 30 (IndusInd 2027b357, 24 files with no rows): dates printed year first with slashes.
+- Fix 31 (DBS 27877755, 31 files; headless Union Bank): the bank's name or IFSC on a page before
+  the first table is used. Three co-operative banks added by IFSC (GABK, APMC, TNSC).
+- Fix 32 (Union Bank 7c7ce07e): an amount printed over a long narration is found by the balance.
+  Tamilnad Mercantile 837d0da1: amounts printed without their zeros ("500"), the same way.
+- Fix 33 (Bandhan 1277eb39): stray narration characters in the amount cell are not the amount.
+- Fix 34 (Airtel a6d862e2, Indian Bank 7fba1644, Central Bank 894d98f7): rows of zeros, notes
+  beside an unmoved balance, a first line that only gives the starting balance, a line of totals
+  under the table, and a print stamp are not lost rows.
+- Fix 35 (Indian Bank): one printed balance that is not of the series, or a payment taken back
+  at once, is not a break when the balances around it prove every amount (counted per file).
+- Fix 36: rows under the heading of another table are skipped; rows of an earlier period after
+  later ones begin another statement; a crash in the address reader is gone.
+- Check after fixes 30-36: tests 220 pass; of the 358 open files of run 3, 115 more are VERIFIED
+  and none that was VERIFIED got worse; both compare sets unchanged (79.76%; 223,377 + 86 + 9).

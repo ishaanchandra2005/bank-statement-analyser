@@ -97,6 +97,11 @@ class Facts:
     direction_from_balance: int = 0  # rows whose balance moves against their column
     page_gaps: int = 0  # pages that, by the bank's own figures, do not go on from the last
     restarts: int = 0  # rows that begin a further statement, not checked against the row before
+    amount_in_text: int = 0  # amounts printed as one word with the narration before them
+    zero_rows: int = 0  # rows whose only figures are 0.00, left out
+    undone_at_once: int = 0  # rows of payments taken back at once, printed with one balance
+    odd_balances: int = 0  # balances that are not of the series, while the rows around add up
+    notes: int = 0  # rows without an amount beside which the balance does not move
     checked: int = 0  # rows whose balance could be compared with the row before
     wrong_figures: list[str] | None = None  # printed totals that differ; None if none to compare
 

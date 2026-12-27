@@ -12,11 +12,18 @@ import pdfplumber
 from app.pipeline.parsers.profile import find_account_number, read_profile, statement_period
 from app.pipeline.parsers.summary import disagreements, is_summary_line, printed_figures
 from app.pipeline.parsers.tables import SPLIT_WORD, Memory, Row, read_page
-from app.pipeline.parsers.values import parse_date, parse_money, rounding_slack, signed_money
+from app.pipeline.parsers.values import (
+    heading_field,
+    parse_date,
+    parse_money,
+    rounding_slack,
+    signed_money,
+)
 from app.pipeline.pdf_inspection import MIN_TEXT_CHARS
 from app.pipeline.statement import Account, Facts, MissingCounts, ParsedFile, Txn
 
 PAGE = "page"  # a row's page number, kept beside its columns
+MONEY_COLUMNS = ("debit", "credit", "amount", "balance")
 OPENING = "opening"  # a row that only holds the balance brought forward to a page
 NEW_STATEMENT = "new statement"  # a row that only marks where a further statement begins
 Step = tuple[int | None, int, int | None]  # the balance before a row, its amount, its balance
@@ -44,6 +51,8 @@ class Draft:
     undated: bool = False  # no date is printed; it has the date of the row before
     starts_statement: bool = False  # the first row of a further statement in the same file
     opening: int | None = None  # the balance brought forward, printed above this row
+    zero: bool = False  # all its figures are 0.00: no money moved
+    lost: bool = False  # no amount was found for it, and it was counted as lost
 
 
 def read_sections(
@@ -125,6 +134,14 @@ def _is_cut_date(last: Row, first: Row) -> bool:
     )
 
 
+def _is_another_heading(row: Row) -> bool:
+    """A row of column headings in the middle of the rows: another table begins there."""
+    cells = [text for name, text in row.items() if name != PAGE and text.strip()]
+    if len(cells) < 4 or any(re.search(r"\d", text) for text in cells):
+        return False  # a heading has a name in each column, and no figure
+    return any(heading_field(text) for text in cells)
+
+
 def _is_totals(row: Row) -> bool:
     return any(TOTALS.fullmatch(text) for name, text in row.items() if name != PAGE)
 
@@ -177,7 +194,12 @@ def _build_transactions(
     drafts: list[Draft] = []
     fresh = False
     opening: int | None = None
+    other_table = False  # under the heading of another table, such as one of deposits
     for row in rows:
+        dated = parse_date(row.get("date", "")) or parse_date(row.get("value_date", ""))
+        other_table = not dated and (other_table or _is_another_heading(row))
+        if other_table:
+            continue
         if NEW_STATEMENT in row:
             fresh = True
         elif OPENING in row:
@@ -201,8 +223,23 @@ def _build_transactions(
     mismatches = 0
     previous: int | None = None
     steps: list[Step] = []
+    days: list[date] = []  # of the rows in `steps`
     sound = True  # whether the row before followed from the one before it
     for index, draft in enumerate(drafts):
+        if draft.lost and _amount_in_text(draft, previous):
+            missing.amount -= 1  # it was counted as lost when no amount stood in a column
+            if facts:
+                facts.amount_in_text += 1
+        elif draft.lost and previous is not None and draft.balance == previous:
+            missing.amount -= 1  # the balance did not move: a note, and no amount was lost
+            if facts:
+                facts.notes += 1
+        elif draft.lost and previous is None and not txns and draft.balance is not None:
+            missing.amount -= 1  # before the first transaction: the balance it starts from
+        if draft.zero:
+            if facts:
+                facts.zero_rows += 1
+            continue
         if draft.is_marker or draft.amount is None:
             previous = draft.balance if draft.balance is not None else previous
             continue
@@ -246,12 +283,86 @@ def _build_transactions(
         else:
             sound = True
         steps.append((previous, amount, draft.balance))
+        days.append(draft.booking_date)
         txns.append(_transaction(draft, amount, missing, aggregator))
         previous = draft.balance if draft.balance is not None else _add(previous, amount)
-    explained, moved = _printed_out_of_order(steps) if mismatches else (0, 0)
+    undone = _undone_at_once(steps) if mismatches else set()
+    odd = _odd_balances(steps, undone) if mismatches else set()
+    ordered, moved = _printed_out_of_order(steps, undone | odd) if mismatches else (set(), 0)
+    older = _older_statements(steps, days, undone | odd | ordered) if mismatches else set()
     if facts:
         facts.out_of_order += moved
-    return txns, mismatches - explained
+        facts.undone_at_once += len(undone)
+        facts.odd_balances += len(odd) // 2
+        facts.restarts += len(older)
+        facts.checked -= len(older)
+    return txns, mismatches - len(ordered) - len(undone) - len(odd) - len(older)
+
+
+def _older_statements(steps: list[Step], days: list[date], settled: set[int]) -> set[int]:
+    """Rows where another statement, of an earlier period, begins without a heading of its
+    own: the row is dated before the row above it and its balance does not follow from that
+    row, while the rows on both sides of the place add up. The rows of one statement run
+    forward in time, so this is not a row that was misread."""
+
+    def broken(index: int) -> bool:
+        before, amount, balance = steps[index]
+        fits = before is None or balance is None or before + amount == balance
+        return not fits and index not in settled
+
+    return {
+        index
+        for index in range(1, len(steps))
+        if broken(index)
+        and days[index] < days[index - 1]
+        and not broken(index - 1)
+        and (index + 1 == len(steps) or not broken(index + 1))
+    }
+
+
+def _amount_in_text(draft: Draft, previous: int | None) -> bool:
+    """A narration so long that it runs into the amount is printed as one word with it, or
+    over it, so that the characters of the two are mixed. The balances show how much the
+    amount is; if a line of the narration ends with just those figures, between a few other
+    characters at most, they are the amount, and are taken off the narration."""
+    if previous is None or draft.balance is None or draft.balance == previous:
+        return False
+    change = draft.balance - previous
+    figures = f"{abs(change) // 100}.{abs(change) % 100:02d}"
+    # Some banks leave the zeros off: "500" and "12.5". Such an amount is a word of its own.
+    short = figures[:-3] if figures.endswith(".00") else figures[:-1] if figures[-1] == "0" else ""
+    lines = draft.description.split("\n")
+    for number, line in enumerate(lines):
+        kept = None
+        if re.search(r"\d$", line) and "." in line[-len(figures) - 12 :]:
+            kept = _without_figures(line, figures)
+        if kept is None and short and line.replace(",", "").endswith(f" {short}"):
+            kept = line[: line.rindex(" ")]
+        if kept is None:
+            continue
+        lines[number] = kept
+        draft.description = "\n".join(lines)
+        draft.amount, draft.direction = abs(change), 1 if change > 0 else -1
+        return True
+    return False
+
+
+def _without_figures(line: str, figures: str) -> str | None:
+    """The line without these figures, which end it in this order, with commas between them
+    and at most a few characters of the narration among them; None if they do not."""
+    wanted = list(figures)
+    kept: list[str] = []
+    position = len(line)
+    while wanted and position and len(kept) <= len(figures) + 6:
+        position -= 1
+        char = line[position]
+        if char == wanted[-1]:
+            wanted.pop()
+        elif char != "," or len(wanted) == len(figures):
+            kept.append(char)
+    if wanted or line[-1] != figures[-1]:  # the amount is what ends the line
+        return None
+    return line[:position] + "".join(reversed(kept))
 
 
 def _goes_on_from(balance: int, later: list[Draft]) -> bool:
@@ -270,19 +381,60 @@ def _goes_on_either_way(balance: int, later: list[Draft]) -> bool:
     return abs(after.balance - balance) == after.amount
 
 
-def _printed_out_of_order(steps: list[Step]) -> tuple[int, int]:
+def _undone_at_once(steps: list[Step]) -> set[int]:
+    """Rows of a payment that was taken back at once: the amount out and the same amount in,
+    one after the other, both printed with the balance as it was before and is after. No
+    balance was printed for the moment between them, so neither row adds up by itself."""
+    found: set[int] = set()
+    for index, (first, second) in enumerate(pairwise(steps)):
+        before, amount, balance = first
+        if (
+            before is not None
+            and index not in found
+            and amount
+            and second[1] == -amount
+            and balance == before == second[2]
+        ):
+            found |= {index, index + 1}
+    return found
+
+
+def _odd_balances(steps: list[Step], settled: set[int]) -> set[int]:
+    """Rows beside which another figure than the running balance is printed, and the rows
+    after them. The balance before such a row, its amount and the next row's amount give
+    exactly the balance printed beside the next row: so no amount is wrong and no row is
+    missing, only that one printed balance does not belong to the series."""
+    found: set[int] = set()
+    for index, (first, second) in enumerate(pairwise(steps)):
+        before, amount, balance = first
+        if index in settled or index in found or index + 1 in settled:
+            continue
+        if before is None or balance is None or before + amount == balance:
+            continue
+        if before + amount + second[1] == second[2]:
+            found |= {index, index + 1}
+    return found
+
+
+def _printed_out_of_order(steps: list[Step], settled: set[int]) -> tuple[set[int], int]:
     """Breaks that are only the order of printing: a few neighbouring rows which, taken in
     another order, each give the balance printed beside them and lead on to the next row.
-    Returns the number of such breaks and of the rows concerned. The rows stay as printed."""
+    Returns those breaks and the number of rows concerned. The rows stay as printed."""
     broken = [
-        before is not None and balance is not None and before + amount != balance
-        for before, amount, balance in steps
+        before is not None
+        and balance is not None
+        and before + amount != balance
+        and index not in settled
+        for index, (before, amount, balance) in enumerate(steps)
     ]
-    explained = moved = index = 0
+    explained: set[int] = set()
+    moved = index = 0
     while index < len(steps):
         size = _window(steps, index) if broken[index] else 0
         if size:
-            explained += sum(broken[index : index + size + 1])
+            explained |= {
+                at for at in range(index, min(index + size + 1, len(steps))) if broken[at]
+            }
             moved += size
         index += size + 1 if size else 1
     return explained, moved
@@ -371,8 +523,14 @@ def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Dra
     # A row of a drawn table whose amount and balance cells are all there and all empty is a
     # note of the bank's, such as a change of the interest rate: nothing of it was lost.
     note = balance is None and all(row.get(name) == "" for name in ("debit", "credit", "balance"))
-    if amount is None and not is_marker and not note:
-        missing.amount += 1
+    # A row whose only figures are 0.00 moved no money. It is left out, and its 0.00 is not
+    # taken for a balance: the rows around it must add up without it.
+    figures = [parse_money(row.get(name, "")) for name in MONEY_COLUMNS]
+    zero = amount is None and not is_marker and [f[0] for f in figures if f] in ([0], [0, 0])
+    # A line of nothing but figures under the table is a line of totals or rates.
+    note = note or re.fullmatch(r"[\d.,\s%]+", description) is not None
+    lost = amount is None and not is_marker and not note and not zero
+    missing.amount += lost
     return Draft(
         booking_date,
         value_date,
@@ -389,6 +547,8 @@ def _draft(row: Row, missing: MissingCounts, before: Draft | None = None) -> Dra
         ),
         rounding_slack(row.get("debit") or row.get("credit") or row.get("amount") or ""),
         undated,
+        zero=zero,
+        lost=lost,
     )
 
 
