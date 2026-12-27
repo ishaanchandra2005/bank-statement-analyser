@@ -34,6 +34,7 @@ FOOTER = re.compile(
 CELL_MARGIN = 2.0  # Account Aggregator statements start each value this far into its cell
 
 
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 TIME = re.compile(r"\d{1,2}:\d{2}(:\d{2})?")
 CARRIED = re.compile(r"\b(brought|carried) forward\b|\b([bc])/f\b", re.IGNORECASE)
 FRONT_LINES = 120  # how much of the pages before the first table is kept
@@ -111,6 +112,9 @@ def read_page(page: Any, memory: Memory) -> PageRows:
 
 def _lines(page: Any) -> list[list[dict[str, Any]]]:
     words = page.extract_words(x_tolerance=1.5, y_tolerance=2)
+    for word in words:  # control characters are not text, and a spreadsheet refuses them
+        word["text"] = CONTROL.sub("", word["text"])
+    words = [word for word in words if word["text"]]
     lines: list[list[dict[str, Any]]] = []
     for word in sorted(words, key=lambda word: (word["top"], word["x0"])):
         if lines and abs(word["top"] - lines[-1][0]["top"]) <= 3:
@@ -135,7 +139,7 @@ def _read_grid(page: Any, lines: list[list[dict[str, Any]]], memory: Memory) -> 
     merged = 0
     heading_table = 0  # the table that has the heading, on this page
     for table in page.find_tables():
-        cells = [[cell or "" for cell in row] for row in table.extract()]
+        cells = [[CONTROL.sub("", cell or "") for cell in row] for row in table.extract()]
         boxes = [row.cells for row in table.rows]
         details.extend(_label_lines(_cells_from_page(cells, boxes, page)))
         for row, row_boxes in zip(cells, boxes, strict=True):

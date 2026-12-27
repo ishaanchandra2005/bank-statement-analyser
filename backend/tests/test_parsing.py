@@ -1358,3 +1358,9 @@ def test_the_first_amount_without_its_zeros_is_found_from_the_printed_opening_ba
     txns, wrong = _build_transactions(rows, missing, openings=[7_00, 2000_00])
     assert [txn.amount for txn in txns] == [-50000, 1000]
     assert (wrong, missing.amount, txns[0].description) == (0, 0, "UPI/7001234/SHOP")
+
+
+def test_control_characters_in_a_pdf_are_not_part_of_the_text() -> None:
+    from app.pipeline.parsers.tables import CONTROL
+
+    assert CONTROL.sub("", "UPI/\x02P1\x1f\tX\nY") == "UPI/P1\tX\nY"
