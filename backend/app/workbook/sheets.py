@@ -177,7 +177,7 @@ def score(sheet: Sheet, value: Json) -> None:
         sheet.heading(line, 1, label)
         sheet.sheet.cell(line, 2, value[key])
     if value.get("estimated"):
-        sheet.sheet.cell(6, 1, "Estimated by StatementLens. This is not CRIF's own score.")
+        sheet.sheet.cell(6, 1, "Estimated by Astra Analyzer. This is not CRIF's own score.")
     sheet.fit(widths={1: 23})
 
 

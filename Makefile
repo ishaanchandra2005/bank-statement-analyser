@@ -3,7 +3,7 @@ dev: check-ports install seed ## Run everything: open http://127.0.0.1:5173
 	@$(MAKE) -j2 api web
 check-ports:
 	@if lsof -tiTCP:8000 -sTCP:LISTEN >/dev/null || lsof -tiTCP:5173 -sTCP:LISTEN >/dev/null; then \
-		echo "Port 8000 or 5173 is already in use, so StatementLens is probably running already."; \
+		echo "Port 8000 or 5173 is already in use, so Astra Analyzer is probably running already."; \
 		echo "Open http://127.0.0.1:5173 - or stop the other copy first, then run make dev again."; \
 		exit 1; \
 	fi

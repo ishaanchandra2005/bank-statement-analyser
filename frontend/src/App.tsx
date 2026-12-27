@@ -1,27 +1,25 @@
-import { Link, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes } from 'react-router-dom'
 import NewRequest from './pages/NewRequest'
 import RequestDetail from './pages/RequestDetail'
 import RequestList from './pages/RequestList'
 
 export default function App() {
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-52 shrink-0 bg-indigo-950 text-indigo-100">
-        <Link to="/" className="block px-5 py-4 text-lg font-semibold text-white">
-          StatementLens
-        </Link>
-        <nav className="px-2 text-sm">
-          <NavLink
-            to="/"
-            className={({ isActive }) =>
-              `block rounded px-3 py-2 ${isActive ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900'}`
-            }
-          >
-            Statement Analytics
-          </NavLink>
-        </nav>
-      </aside>
-      <main className="min-w-0 flex-1 overflow-x-auto p-6">
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-10 bg-indigo-900 shadow-sm">
+        <div className="mx-auto flex h-14 max-w-7xl items-center px-6">
+          <Link to="/" className="flex items-center gap-2.5 text-white">
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="h-7 w-7 fill-none stroke-sun" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="6" />
+              <path d="M12 2v1.5M12 20.500V22M2 12h1.500M20.500 12H22M4.900 4.900l1.100 1.100M18 18l1.100 1.100M4.900 19.100 6 18M18 6l1.100-1.100" />
+              <path d="m9.800 14.500 2.200-5 2.200 5" />
+            </svg>
+            <span className="text-lg font-bold tracking-wide">ASTRA</span>
+            <span className="text-sm text-indigo-200">Analyzer</span>
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-6 py-8">
         <Routes>
           <Route path="/" element={<RequestList />} />
           <Route path="/new" element={<NewRequest />} />

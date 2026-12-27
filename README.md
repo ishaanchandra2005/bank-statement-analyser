@@ -1,4 +1,4 @@
-# StatementLens
+# Astra Analyzer
 
 Upload bank statement PDFs, get categorized transactions and an analysis as JSON.
 Everything runs on this computer; nothing is sent elsewhere.

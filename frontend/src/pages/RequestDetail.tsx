@@ -22,7 +22,7 @@ export default function RequestDetail() {
 
   return (
     <>
-      <Breadcrumb trail={[{ label: 'Analytics' }, { label: 'Statement Analytics', to: '/' }, { label: 'View Request' }]}
+      <Breadcrumb trail={[{ label: 'Statement Analytics', to: '/' }, { label: 'Request' }]}
         action={
           report && (
             <span className="flex gap-2">
@@ -36,10 +36,10 @@ export default function RequestDetail() {
           )
         }
       />
-      {error && <p className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {data && (
-        <div className="space-y-5">
-          <div className="card grid grid-cols-2 gap-4 p-4 text-sm md:grid-cols-5">
+        <div className="space-y-8">
+          <div className="card grid grid-cols-2 gap-5 p-5 text-sm md:grid-cols-5">
             <Fact name="Tracking ID" value={data.trackingId} />
             <Fact name="Run ID" value={data.runId} />
             <Fact name="Created by" value={`${data.createdBy} · ${formatDateTime(data.createdAt)}`} />
@@ -52,17 +52,17 @@ export default function RequestDetail() {
 
           {report && <ReportView report={report} />}
           {noReport && (
-            <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               There is no report for this request.
               {data.status === 'COMPLETED' && ' It was submitted before the analyzer was added. Upload the statements again to get one.'}
             </p>
           )}
 
-          <div className="card p-4">
+          <div className="card p-5">
             <h2 className="mb-3 font-semibold">Files</h2>
-            <table className="w-full text-sm">
+            <table className="sticky-head w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs tracking-wide text-slate-500 uppercase">
+                <tr className="text-left uppercase">
                   <th className="px-3 py-2">File</th>
                   <th className="px-3 py-2">Size</th>
                   <th className="px-3 py-2">Pages</th>
@@ -86,7 +86,7 @@ export default function RequestDetail() {
             </table>
           </div>
 
-          <div className="card p-4 text-sm">
+          <div className="card p-5 text-sm">
             <h2 className="mb-3 font-semibold">Configuration</h2>
             <dl className="grid grid-cols-[14rem_1fr] gap-y-1">
               <dt className="text-slate-500">Rule-based validation</dt>
@@ -119,7 +119,7 @@ function Fact({ name, value }: { name: string; value: string }) {
   return (
     <div className="min-w-0">
       <span className="label">{name}</span>
-      <span className="break-words">{value}</span>
+      <span className="font-medium break-words text-slate-900">{value}</span>
     </div>
   )
 }

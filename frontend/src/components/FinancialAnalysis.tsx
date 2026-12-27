@@ -23,7 +23,7 @@ interface Props {
 export default function FinancialAnalysis({ income, expenses, months, nameOf }: Props) {
   return (
     <section>
-      <h2 className="mb-3 font-semibold">Financial Analysis</h2>
+      <h2 className="mb-3 text-lg font-semibold">Financial Analysis</h2>
       <div className="grid gap-5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Position income={income} expenses={expenses} nameOf={nameOf} />
         <CashPosition months={months} />
@@ -37,7 +37,7 @@ function Choice({ options, value, onChange }: { options: string[]; value: string
     <div className="flex justify-end gap-1 text-sm">
       {options.map((option) => (
         <button key={option} type="button" aria-pressed={option === value} onClick={() => onChange(option)}
-          className={`rounded px-3 py-1.5 font-medium ${option === value ? 'bg-slate-800 text-white' : 'hover:bg-slate-100'}`}>
+          className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition ${option === value ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
           {option}
         </button>
       ))}

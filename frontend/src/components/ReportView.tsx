@@ -9,7 +9,7 @@ import ScoreGauge from './ScoreGauge'
 const PAGE_SIZE = 5
 const SHOWN_RECURRING = 20
 const GENERIC_WARNING = 0.2
-const DARK = 'border-slate-800 bg-slate-800 text-white'
+const DARK = 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
 
 const short = (value: number) => (value ? `${value < 0 ? '-' : ''}₹${formatShort(Math.abs(value))}` : '--')
 const plain = (value: number | undefined) => (value ? String(value) : '--')
@@ -32,7 +32,7 @@ export default function ReportView({ report }: { report: Report }) {
   return (
     <>
       {warnings.length > 0 && (
-        <ul className="list-disc rounded border border-amber-300 bg-amber-50 py-3 pr-3 pl-8 text-sm text-amber-900">
+        <ul className="list-disc rounded-lg border border-amber-200 bg-amber-50 py-3 pr-3 pl-8 text-sm text-amber-900">
           {warnings.map((text) => (
             <li key={text}>{text}</li>
           ))}
@@ -42,7 +42,7 @@ export default function ReportView({ report }: { report: Report }) {
       <ScoreGauge score={report.score} />
 
       <section>
-        <h2 className="mb-3 font-semibold">Summary</h2>
+        <h2 className="mb-3 text-lg font-semibold">Summary</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Tile name="Data Period" value={`${dataPeriod.startDate} to ${dataPeriod.endDate} (${dataPeriod.daysCount} days)`} small />
           <Tile name="Current Balance" value={short(kpi.balance.totalBalanceAmount)} hint={`Balance on ${dataPeriod.endDate}`} dark />
@@ -60,20 +60,20 @@ export default function ReportView({ report }: { report: Report }) {
       </section>
 
       <section>
-        <h2 className="mb-3 font-semibold">Account-Wise Balance</h2>
+        <h2 className="mb-3 text-lg font-semibold">Account-Wise Balance</h2>
         <div className="flex flex-wrap gap-3">
           {connections.flatMap((bank) =>
             bank.accounts.map((account) => (
-              <div key={account.accountId} className="flex min-w-80 items-center justify-between gap-6 rounded-lg border-2 border-slate-800 bg-white px-4 py-3 text-sm font-semibold">
+              <div key={account.accountId} className="flex min-w-80 items-center justify-between gap-6 card px-4 py-3 text-sm font-semibold text-slate-900">
                 <span>
                   {bank.connectionId}
-                  <span className="block text-xs">{account.accountId}</span>
+                  <span className="block text-xs font-normal text-slate-500">{account.accountId}</span>
                 </span>
                 {formatMoney(account.kpi.balance.totalBalanceAmount)}
               </div>
             )),
           )}
-          <div className={`flex min-w-80 items-center justify-between gap-6 rounded-lg px-5 py-3 text-xl ${DARK}`}>
+          <div className={`flex min-w-80 items-center justify-between gap-6 rounded-xl border px-5 py-3 text-xl font-semibold ${DARK}`}>
             <span>Subtotal</span>
             {formatMoney(kpi.balance.totalBalanceAmount)}
           </div>
@@ -87,7 +87,7 @@ export default function ReportView({ report }: { report: Report }) {
       <RecurringList items={[...insights.recurringIncomes.data, ...insights.recurringExpenses.data]} nameOf={nameOf} />
 
       <section>
-        <h2 className="mb-3 font-semibold">Risk Analysis</h2>
+        <h2 className="mb-3 text-lg font-semibold">Risk Analysis</h2>
         <div className="space-y-3">
           <RiskGroup name="Indebtedness" ratio={['Indebtedness ratio', risk.indebtedness?.incomeRatio]} total={risk.indebtedness?.total}
             parts={[['Loan Installment', risk.indebtedness?.loanInstalment], ['Card Installment', risk.indebtedness?.creditCard]]} />
@@ -105,12 +105,12 @@ const NoData = () => <p className="card py-6 text-center text-sm text-slate-500"
 
 function Tile({ name, value, hint, dark, small }: { name: string; value: string; hint?: string; dark?: boolean; small?: boolean }) {
   return (
-    <div className={`min-h-24 rounded-lg border-2 p-3 ${dark ? DARK : 'border-slate-800 bg-white'}`} title={hint}>
-      <div className="flex justify-between text-xs">
+    <div className={`min-h-24 p-4 ${dark ? `rounded-xl border ${DARK}` : 'card text-slate-900'}`} title={hint}>
+      <div className={`flex justify-between text-xs ${dark ? 'text-indigo-100' : 'text-slate-500'}`}>
         {name}
         {hint && <span aria-hidden="true">ⓘ</span>}
       </div>
-      <div className={`mt-1 font-bold ${small ? 'text-sm' : 'text-2xl'}`}>{value}</div>
+      <div className={`mt-1.5 font-semibold tracking-tight tabular-nums ${small ? 'text-sm' : 'text-2xl'}`}>{value}</div>
     </div>
   )
 }
@@ -121,7 +121,7 @@ function RecurringList({ items, nameOf }: { items: Recurring[]; nameOf: (code: s
   const shown = new Set(all ? items : largest.slice(0, SHOWN_RECURRING))
   return (
     <section>
-      <h2 className="mb-3 font-semibold">Recurring Transactions ({items.length})</h2>
+      <h2 className="mb-3 text-lg font-semibold">Recurring Transactions ({items.length})</h2>
       <div className="space-y-2">
         {items.filter((item) => shown.has(item)).map((item, index) => (
           <RecurringCard key={index} item={item} nameOf={nameOf} />
@@ -145,11 +145,11 @@ function RecurringCard({ item, nameOf }: { item: Recurring; nameOf: (code: strin
       <p className="mb-3 text-xs break-words text-slate-500">{item.descriptionSource}</p>
       <div className="grid grid-cols-3 text-xs text-slate-500">
         <div>
-          <span className="block text-lg text-sky-700">{item.matchedTransactionsCount}</span>
+          <span className="block text-lg text-indigo-600">{item.matchedTransactionsCount}</span>
           No. of occurrences
         </div>
         <div>
-          <span className="block text-lg text-sky-700 tabular-nums">{formatMoney(item.monthlyAverageAmount)}</span>
+          <span className="block text-lg text-indigo-600 tabular-nums">{formatMoney(item.monthlyAverageAmount)}</span>
           Average amount per month
         </div>
         <div className="text-right">
@@ -199,7 +199,7 @@ function RiskGroup({ name, ratio, total, parts }: RiskGroupProps) {
       </h3>
       {total && <Totals totals={total} />}
       {present.map(([title, totals]) => (
-        <div key={title} className="rounded bg-slate-50 p-3">
+        <div key={title} className="rounded-lg bg-slate-50 p-3">
           <h4 className="mb-2 text-sm font-semibold">{title}</h4>
           <Totals totals={totals} />
         </div>
@@ -219,9 +219,9 @@ function Transactions({ report, nameOf }: { report: Report; nameOf: (code: strin
   const rows = category ? all.filter((txn) => txn.category === category) : all
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   return (
-    <section className="card overflow-x-auto p-4">
+    <section className="card overflow-x-auto p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">Categorized Transactions ({rows.length})</h2>
+        <h2 className="text-lg font-semibold">Categorized Transactions ({rows.length})</h2>
         <label className="flex items-center gap-2 text-sm">
           Category
           <select className="field !w-auto" value={category}
@@ -238,7 +238,7 @@ function Transactions({ report, nameOf }: { report: Report; nameOf: (code: strin
       </div>
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
+          <tr className="text-left uppercase">
             {['Date', 'Transaction ID', 'Category', 'Description', 'Amount', 'Balance'].map((head, index) => (
               <th key={head} className={`px-2 py-2 ${index > 3 ? 'text-right' : ''}`}>{head}</th>
             ))}
@@ -246,7 +246,7 @@ function Transactions({ report, nameOf }: { report: Report; nameOf: (code: strin
         </thead>
         <tbody>
           {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((txn) => (
-            <tr key={txn.transactionId} className="border-b border-slate-100 align-top odd:bg-slate-50">
+            <tr key={txn.transactionId} className="border-b border-slate-100 align-top last:border-0">
               <td className="px-2 py-2 whitespace-nowrap">{txn.bookingDate}</td>
               <td className="w-44 px-2 py-2 text-xs break-all">{txn.transactionId}</td>
               <td className="px-2 py-2">{nameOf(txn.category)}</td>

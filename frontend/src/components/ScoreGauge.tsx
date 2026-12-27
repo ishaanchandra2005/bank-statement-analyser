@@ -41,7 +41,7 @@ export default function ScoreGauge({ score }: { score: Score }) {
           </svg>
           <div className="text-xl font-bold">{score.area} Risk</div>
           <p className="mx-auto mt-1 max-w-xl text-xs text-slate-500">
-            Estimated by StatementLens. CRIF keeps its formula private, so its own score can differ, and so can the risk level. Do not use this number alone for a lending decision.
+            Estimated by Astra Analyzer. CRIF keeps its formula private, so its own score can differ, and so can the risk level. Do not use this number alone for a lending decision.
           </p>
         </div>
       )}

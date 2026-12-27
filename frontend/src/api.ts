@@ -99,7 +99,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(url, init)
   } catch {
-    throw new ApiError([{ field: '', message: 'Cannot reach the StatementLens server.' }])
+    throw new ApiError([{ field: '', message: 'Cannot reach the Astra Analyzer server.' }])
   }
   if (!response.ok) throw new ApiError(await readErrors(response))
   return (await response.json()) as T

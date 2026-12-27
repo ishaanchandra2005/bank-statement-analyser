@@ -20,8 +20,8 @@ export default function Pagination({ page, pageCount, onChange }: Props) {
       disabled={disabled}
       aria-current={current ? 'page' : undefined}
       onClick={() => onChange(target)}
-      className={`rounded border px-2.5 py-1 text-sm disabled:opacity-40 ${
-        current ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white hover:bg-slate-100'
+      className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition disabled:cursor-default disabled:opacity-40 ${
+        current ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white hover:bg-slate-50'
       }`}
     >
       {text}

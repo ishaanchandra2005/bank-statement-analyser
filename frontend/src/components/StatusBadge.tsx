@@ -1,16 +1,16 @@
 import { label } from '../api'
 
 const COLOURS: Record<string, string> = {
-  QUEUED: 'bg-slate-100 text-slate-700 ring-slate-300',
-  INITIATED: 'bg-blue-50 text-blue-700 ring-blue-300',
-  COMPLETED: 'bg-emerald-50 text-emerald-700 ring-emerald-300',
-  ERRORED: 'bg-red-50 text-red-700 ring-red-300',
-  VALIDATION_FAILED: 'bg-amber-50 text-amber-800 ring-amber-300',
-  ANALYTICS_ERROR: 'bg-red-50 text-red-700 ring-red-300',
-  PASSED: 'bg-emerald-50 text-emerald-700 ring-emerald-300',
-  SKIPPED: 'bg-amber-50 text-amber-800 ring-amber-300',
-  FAILED: 'bg-red-50 text-red-700 ring-red-300',
-  PENDING: 'bg-slate-100 text-slate-700 ring-slate-300',
+  QUEUED: 'bg-neutral-200/70 text-neutral-700',
+  INITIATED: 'bg-sky-100 text-sky-800',
+  COMPLETED: 'bg-indigo-100 text-indigo-600',
+  ERRORED: 'bg-[#fbe6e3] text-[#b3261e]',
+  VALIDATION_FAILED: 'bg-[#fcefd3] text-[#93590a]',
+  ANALYTICS_ERROR: 'bg-[#fbe6e3] text-[#b3261e]',
+  PASSED: 'bg-indigo-100 text-indigo-600',
+  SKIPPED: 'bg-[#fcefd3] text-[#93590a]',
+  FAILED: 'bg-[#fbe6e3] text-[#b3261e]',
+  PENDING: 'bg-neutral-200/70 text-neutral-700',
 }
 
 interface Props {
@@ -20,8 +20,8 @@ interface Props {
 }
 
 export default function StatusBadge({ code, onClick, title }: Props) {
-  const colours = COLOURS[code] ?? 'bg-slate-100 text-slate-700 ring-slate-300'
-  const classes = `inline-block rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset ${colours}`
+  const colours = COLOURS[code] ?? 'bg-neutral-200/70 text-neutral-700'
+  const classes = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap before:h-1.5 before:w-1.5 before:rounded-full before:bg-current ${colours}`
   if (!onClick) return <span className={classes}>{label(code)}</span>
   return (
     <button type="button" onClick={onClick} title={title} className={`${classes} cursor-pointer underline decoration-dotted`}>

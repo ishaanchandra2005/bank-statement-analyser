@@ -25,8 +25,8 @@ export default function FinancialCalendar({ start, end, transactions, nameOf }: 
   }
   return (
     <section>
-      <h2 className="mb-1 font-semibold">Financial Calendar</h2>
-      <p className="mb-3 text-xs text-sky-700">Transactions are available from {start} to {end}</p>
+      <h2 className="mb-1 text-lg font-semibold">Financial Calendar</h2>
+      <p className="mb-3 text-xs text-slate-500">Transactions are available from {start} to {end}</p>
       <div className="grid gap-5 grid-cols-[minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
         <div className="card self-start p-4">
           <div className="mb-3 flex items-center justify-between text-sm font-medium">
@@ -43,7 +43,7 @@ export default function FinancialCalendar({ start, end, transactions, nameOf }: 
               const date = `${month}-${String(index + 1).padStart(2, '0')}`
               return (
                 <button key={date} type="button" disabled={date < start || date > end} aria-pressed={date === day} aria-label={date} onClick={() => setDay(date)}
-                  className={`h-8 w-8 rounded-full disabled:text-slate-300 ${date === day ? 'bg-sky-700 text-white' : active.has(date) ? 'font-semibold hover:bg-slate-100' : 'text-slate-500 hover:bg-slate-100'}`}>
+                  className={`h-8 w-8 rounded-full disabled:text-slate-300 ${date === day ? 'bg-indigo-600 text-white' : active.has(date) ? 'font-semibold hover:bg-slate-100' : 'text-slate-500 hover:bg-slate-100'}`}>
                   {index + 1}
                 </button>
               )
@@ -56,7 +56,7 @@ export default function FinancialCalendar({ start, end, transactions, nameOf }: 
           </h3>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-left text-xs text-slate-500 uppercase">
+              <tr className="text-left uppercase">
                 <th className="px-2 py-2">Category</th>
                 <th className="px-2 py-2">Description</th>
                 <th className="px-2 py-2 text-right">Amount</th>
@@ -64,7 +64,7 @@ export default function FinancialCalendar({ start, end, transactions, nameOf }: 
             </thead>
             <tbody>
               {rows.map((txn) => (
-                <tr key={txn.transactionId} className="border-b border-slate-100 align-top odd:bg-slate-50">
+                <tr key={txn.transactionId} className="border-b border-slate-100 align-top last:border-0">
                   <td className="px-2 py-2">{nameOf(txn.category)}</td>
                   <td className="px-2 py-2 break-all">{txn.description}</td>
                   <td className="px-2 py-2 text-right whitespace-nowrap tabular-nums">{formatMoney(txn.amount)}</td>

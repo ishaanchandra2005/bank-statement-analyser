@@ -57,7 +57,7 @@ export default function RequestList() {
   return (
     <>
       <Breadcrumb
-        trail={[{ label: 'Analytics' }, { label: 'Statement Analytics' }]}
+        trail={[{ label: 'Statement Analytics' }]}
         action={
           <Link to="/new" className="btn btn-primary">
             + New Request
@@ -66,7 +66,7 @@ export default function RequestList() {
       />
 
       <form
-        className="card mb-5 p-4"
+        className="card mb-5 p-5"
         onSubmit={(event) => {
           event.preventDefault()
           search()
@@ -111,8 +111,8 @@ export default function RequestList() {
         </div>
       </form>
 
-      <div className="card p-4">
-        <label className="mb-3 flex items-center gap-2 text-sm">
+      <div className="card p-5">
+        <label className="mb-4 flex items-center gap-2 text-sm">
           Show
           <select
             className="field !w-auto"
@@ -131,16 +131,16 @@ export default function RequestList() {
 
         {error && <p className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-        <table className="w-full text-sm">
+        <table className="sticky-head w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-left text-xs tracking-wide text-slate-500 uppercase">
-              <th className="px-3 py-2">Tracking ID</th>
-              <th className="px-3 py-2 text-center">Document type</th>
-              <th className="px-3 py-2 text-center">Pages</th>
-              <th className="px-3 py-2">Created by</th>
-              <th className="px-3 py-2 text-center">Status</th>
-              <th className="px-3 py-2 text-center">Sub-status</th>
-              <th className="px-3 py-2 text-center">Action</th>
+            <tr className="text-left uppercase">
+              <th className="px-3 py-3">Tracking ID</th>
+              <th className="px-3 py-3 text-center">Document type</th>
+              <th className="px-3 py-3 text-center">Pages</th>
+              <th className="px-3 py-3">Created by</th>
+              <th className="px-3 py-3 text-center">Status</th>
+              <th className="px-3 py-3 text-center">Sub-status</th>
+              <th className="px-3 py-3 text-center">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -149,7 +149,7 @@ export default function RequestList() {
             ))}
           </tbody>
         </table>
-        {data && data.items.length === 0 && <p className="py-10 text-center text-sm text-slate-500">No Data Available</p>}
+        {data && data.items.length === 0 && <p className="py-14 text-center text-sm text-slate-500">No requests yet. Click “New Request” to upload a statement.</p>}
         {!data && !error && <p className="py-10 text-center text-sm text-slate-500">Loading…</p>}
 
         {data && data.total > 0 && (
@@ -170,24 +170,24 @@ export default function RequestList() {
 function Row({ row, onShowErrors }: { row: RequestSummary; onShowErrors: () => void }) {
   const errored = row.status === 'ERRORED'
   return (
-    <tr className="border-b border-slate-100 align-top hover:bg-slate-50">
-      <td className="px-3 py-2">
+    <tr className="border-b border-slate-100 align-top transition-colors last:border-0 hover:bg-indigo-50/40">
+      <td className="px-3 py-3 font-medium text-slate-900">
         {row.trackingId}
-        <div className="text-xs text-slate-400">{row.runId}</div>
+        <div className="text-xs font-normal text-slate-400">{row.runId}</div>
       </td>
-      <td className="px-3 py-2 text-center">{label(row.documentType)}</td>
-      <td className="px-3 py-2 text-center">{row.pageCount === null ? '—' : `${row.pageCount} (${row.fileCount})`}</td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-3 text-center">{label(row.documentType)}</td>
+      <td className="px-3 py-3 text-center">{row.pageCount === null ? '—' : `${row.pageCount} (${row.fileCount})`}</td>
+      <td className="px-3 py-3">
         {row.createdBy}
         <div className="text-xs text-slate-400">{formatDateTime(row.createdAt)}</div>
       </td>
-      <td className="px-3 py-2 text-center">
+      <td className="px-3 py-3 text-center">
         <StatusBadge code={row.status} onClick={errored ? onShowErrors : undefined} title="Show error details" />
       </td>
-      <td className="px-3 py-2 text-center">
+      <td className="px-3 py-3 text-center">
         {row.subStatus ? <StatusBadge code={row.subStatus} onClick={errored ? onShowErrors : undefined} title="Show error details" /> : '—'}
       </td>
-      <td className="px-3 py-2 text-center">{row.status === 'COMPLETED' ? <ActionMenu runId={row.runId} /> : '—'}</td>
+      <td className="px-3 py-3 text-center">{row.status === 'COMPLETED' ? <ActionMenu runId={row.runId} /> : '—'}</td>
     </tr>
   )
 }
@@ -196,11 +196,11 @@ function ActionMenu({ runId }: { runId: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="relative inline-block text-left" onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setOpen(false)}>
-      <button type="button" className="btn px-2" aria-haspopup="menu" aria-expanded={open} aria-label="Actions" onClick={() => setOpen(!open)}>
+      <button type="button" className="btn px-2.5 py-1 shadow-none" aria-haspopup="menu" aria-expanded={open} aria-label="Actions" onClick={() => setOpen(!open)}>
         ⋮
       </button>
       {open && (
-        <div role="menu" className="card absolute right-0 z-10 mt-1 w-44 py-1 text-sm">
+        <div role="menu" className="card absolute right-0 z-10 mt-1 w-44 overflow-hidden py-1 text-left text-sm shadow-lg">
           <Link role="menuitem" to={`/requests/${runId}`} className="block px-3 py-1.5 hover:bg-slate-100">
             View Details
           </Link>

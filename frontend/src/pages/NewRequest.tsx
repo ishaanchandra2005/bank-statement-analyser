@@ -96,20 +96,20 @@ export default function NewRequest() {
 
   return (
     <>
-      <Breadcrumb trail={[{ label: 'Analytics' }, { label: 'Statement Analytics', to: '/' }, { label: 'New Request' }]} />
+      <Breadcrumb trail={[{ label: 'Statement Analytics', to: '/' }, { label: 'New Request' }]} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <section className="card">
-          <h2 className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold">Request Details</h2>
+        <section className="card overflow-hidden">
+          <h2 className="border-b border-slate-100 px-5 py-4 text-sm font-semibold">Request Details</h2>
           <label className="block max-w-sm p-5">
             <span className="label">Tracking ID *</span>
             <input className="field" maxLength={100} value={trackingId} onChange={(event) => setTrackingId(event.target.value)} />
           </label>
-          <button type="button" aria-expanded={advanced} className="flex w-full items-center justify-between border-t border-slate-200 px-5 py-4 text-left text-sm font-semibold" onClick={() => setAdvanced(!advanced)}>
+          <button type="button" aria-expanded={advanced} className="flex w-full items-center justify-between cursor-pointer border-t border-slate-100 px-5 py-4 text-left text-sm font-semibold text-slate-900 transition hover:bg-slate-50" onClick={() => setAdvanced(!advanced)}>
             Advanced Configuration
             <span>{advanced ? '▾' : '▸'}</span>
           </button>
           {advanced && (
-            <div className="space-y-5 border-t border-slate-200 p-5 text-sm">
+            <div className="space-y-5 border-t border-slate-100 p-5 text-sm">
               <div>
                 <label className="flex items-center gap-2 font-medium">
                   <input type="checkbox" checked={ruleOn} onChange={(event) => setRuleOn(event.target.checked)} />
@@ -166,8 +166,8 @@ export default function NewRequest() {
           )}
         </section>
 
-        <section className="card">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3">
+        <section className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <h2 className="text-sm font-semibold">Upload Bank Statements</h2>
             <span className="text-xs text-slate-500">
               Max {maxFiles} files • {Math.round(maxTotalBytes / (1024 * 1024))} MB total
@@ -181,14 +181,14 @@ export default function NewRequest() {
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
-            className={`rounded border-2 border-dashed px-6 py-10 text-center text-sm ${dragging ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300'}`}
+            className={`rounded-xl border-2 border-dashed px-6 py-12 text-center text-sm transition ${dragging ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-slate-50/60 hover:border-indigo-300'}`}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="mx-auto mb-3 h-14 w-14 fill-slate-400">
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="mx-auto mb-3 h-12 w-12 rounded-full bg-indigo-50 fill-indigo-500 p-2.5">
               <path d="M19.4 10A7.5 7.5 0 0 0 5.4 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10ZM14 13v4h-4v-4H7l5-5 5 5h-3Z" />
             </svg>
-            <p className="mb-1 font-semibold">Drag &amp; drop PDF files here</p>
+            <p className="mb-1 font-semibold text-slate-900">Drag &amp; drop PDF files here</p>
             or{' '}
-            <button type="button" className="font-medium text-indigo-700 underline" onClick={() => picker.current?.click()}>
+            <button type="button" className="cursor-pointer font-medium text-indigo-600 hover:underline" onClick={() => picker.current?.click()}>
               browse files
             </button>
             <input
@@ -205,7 +205,7 @@ export default function NewRequest() {
           </div>
           {notice && <p className="mt-2 text-sm text-amber-700">{notice}</p>}
           {files.length > 0 && (
-            <ul className="mt-3 divide-y divide-slate-100 rounded border border-slate-200 text-sm">
+            <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
               {files.map((file, index) => (
                 <li key={`${file.name}-${file.size}`} className="flex items-center justify-between px-3 py-2">
                   <span className="truncate">{file.name}</span>
@@ -226,16 +226,16 @@ export default function NewRequest() {
         </section>
       </div>
 
-      <div className="mt-5 space-y-4 border-t border-slate-200 pt-5">
+      <div className="mt-6 space-y-4">
         {[...problems, ...errors.map((error) => error.message)].length > 0 && (
-          <ul role="alert" className="list-disc rounded bg-red-50 py-3 pr-3 pl-8 text-sm text-red-700">
+          <ul role="alert" className="list-disc rounded-lg bg-red-50 py-3 pr-3 pl-8 text-sm text-red-700">
             {[...problems, ...errors.map((error) => error.message)].map((message) => (
               <li key={message}>{message}</li>
             ))}
           </ul>
         )}
 
-        <div className="flex gap-2">
+        <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={reset}>
             Reset
           </button>

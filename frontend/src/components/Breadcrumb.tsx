@@ -6,22 +6,19 @@ interface Props {
   action?: ReactNode
 }
 
+/** The page heading: where the page is, its name and its main action. */
 export default function Breadcrumb({ trail, action }: Props) {
+  const parents = trail.filter((item) => item.to)
+  const title = trail[trail.length - 1].label
   return (
-    <div className="mb-4 flex items-center justify-between">
-      <div className="text-sm text-slate-500">
-        {trail.map((item, index) => (
-          <span key={item.label}>
-            {index > 0 && <span className="mx-2">&gt;</span>}
-            {item.to ? (
-              <Link to={item.to} className="hover:underline">
-                {item.label}
-              </Link>
-            ) : (
-              <span className={index === trail.length - 1 ? 'font-semibold text-slate-800' : undefined}>{item.label}</span>
-            )}
-          </span>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        {parents.map((item) => (
+          <Link key={item.label} to={item.to ?? '/'} className="mb-1 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-600">
+            <span aria-hidden="true">←</span> {item.label}
+          </Link>
         ))}
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
       </div>
       {action}
     </div>

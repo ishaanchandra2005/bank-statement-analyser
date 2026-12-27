@@ -30,7 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         engine.dispose()
 
-    app = FastAPI(title="StatementLens", lifespan=lifespan)
+    app = FastAPI(title="Astra Analyzer", lifespan=lifespan)
     # Only answer to local host names, so a website cannot reach the API by DNS rebinding.
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
