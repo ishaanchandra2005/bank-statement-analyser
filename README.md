@@ -14,7 +14,7 @@ Synthetic statements to try: `cd backend && uv run python -m scripts.generate_st
 - Target JSON structure: `docs/reference/crif_aa_analytics_json_shape.txt`
 - Not produced yet: `score`, `statisticalAnalysis`, `fraudIndicators`
 
-## Signing in
+## Signing in 
 
 Everyone signs in with a work email, a password and a picture code. Five wrong passwords lock
 an account for 30 minutes.
