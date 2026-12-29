@@ -18,7 +18,7 @@ Synthetic statements to try: `cd backend && uv run python -m scripts.generate_st
 
 Everyone signs in with a work email, a password and a picture code. Five wrong passwords lock
 an account for 30 minutes.
-
+ 
 - **Super Admin**: exactly one, made on the first start as `superadmin@finvesco.com` (or
   `STATEMENTLENS_SUPER_ADMIN_EMAIL`). Its first password is written to
   `backend/data/first_login.txt`, which only you can read, unless
