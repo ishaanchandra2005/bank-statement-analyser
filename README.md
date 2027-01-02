@@ -1,7 +1,7 @@
 # Astra Analyzer
 
 Upload bank statement PDFs, get categorized transactions and an analysis as JSON.
-Everything runs on this computer; nothing is sent elsewhere. 
+Everything runs on this computer; nothing is sent elsewhere.  
 
     make dev     # start, then open http://127.0.0.1:5173
     make test    # run the tests
